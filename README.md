@@ -17,7 +17,7 @@ Contributions, and critiques of the design and the interfaces, are welcome. I am
 to be a very active maintainer, though. Above all else, I am aiming to
 be a user of edom more than its steward.
 
-Proceed with caution. Everything beyond this was not written by a human.
+Proceed with caution. Everything beyond this point was not written by a human.
 
 ## What it is
 
