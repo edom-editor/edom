@@ -212,7 +212,12 @@ The readers return your answer to the code that asks:
   true. edom's `#:category C` says what the candidates are for marginalia: `command`,
   `variable`, `package`, `theme`, `workspace`, `buffer`, `bookmark` or `project`. An
   ANNOTATION is shown beside its text unless marginalia annotates the candidate itself
-  (or its `M-A` says none).
+  (or its `M-A` says none). COLLECTION keeps its order, after what you picked last from
+  the same category, or with no category from the same HIST, most recent first.
+- `(setopt completions-sort 'historical)`, the default, is that order for every prompt: what
+  you picked from this kind of list most recently first (`M-x`'s commands, the files opened
+  in a file prompt's directory). `'alphabetical` sorts the lists whose order means nothing
+  alphabetically; `#f` (Emacs's nil) orders by the best match alone (decision 0200).
 - `(y-or-n-p PROMPT)`: `y` or `n`, answered with the one key; `(yes-or-no-p PROMPT)`: `yes`
   or `no` typed out and entered. Both return `#t` or `#f`.
 - `(read-number PROMPT [DEFAULT])`: asks again until the answer is a number.

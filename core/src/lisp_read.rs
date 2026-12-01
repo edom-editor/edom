@@ -265,6 +265,18 @@ impl Editor {
                 .require_match(read.require_match)
                 .initial_input(read.initial.clone())
                 .keep_order();
+                // Its order is kept, after what was picked last from its category or its
+                // history when it has candidates and names either, as vertico sorts
+                // completing-read (decision 0200). A y-or-n question has neither.
+                let picks = category
+                    .as_ref()
+                    .and_then(Category::picks_list)
+                    .map(str::to_owned)
+                    .or_else(|| read.history.as_ref().map(|h| format!("history:{h}")))
+                    .filter(|_| !read.candidates.is_empty());
+                if let Some(list) = picks {
+                    prompt = prompt.sorted_by_use(list);
+                }
                 if let Some(history) = read.history.clone() {
                     prompt = prompt.history(history);
                 }

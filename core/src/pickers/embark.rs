@@ -244,6 +244,8 @@ impl Editor {
         self.embark_leave();
         let shown = self.abbreviate_path(&path);
         let dir = path.parent().map(PathBuf::from).unwrap_or_default();
+        // A file prompt, as rename-file's read-file-name: paths complete and are annotated.
+        let completion = crate::files::PathCompletion { dir: dir.clone() };
         let prompt =
             crate::minibuffer::Prompt::call(format!("Rename {shown} to: "), move |ed, answer| {
                 let to = ed.expand_path(answer.trim(), &dir);
@@ -265,7 +267,12 @@ impl Editor {
                 ed.set_message(format!("Renamed to {}", ed.abbreviate_path(&to)));
                 Ok(crate::minibuffer::AfterPrompt::Done)
             });
-        self.prompt(prompt.initial_input(shown))
+        self.prompt(
+            prompt
+                .keep_order()
+                .completion(completion)
+                .initial_input(shown),
+        )
     }
 
     fn embark_kill_buffer(&mut self) -> Result<(), WireError> {

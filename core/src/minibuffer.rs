@@ -196,6 +196,13 @@ pub trait CompletionSource: Send + Sync {
     fn enters(&self, _candidate: &str) -> bool {
         false
     }
+
+    /// What its candidates stand for, given to a prompt that says nothing else
+    /// ([`Prompt::completion`]): a path completion's are files, so every prompt that
+    /// completes paths is annotated and sorted as a file prompt (decision 0200).
+    fn category(&self) -> Option<Category> {
+        None
+    }
 }
 
 /// A request to read a string in the minibuffer.
@@ -283,6 +290,30 @@ impl Category {
         }
     }
 
+    /// The list of picks a prompt of this category records its answers in and is ordered by,
+    /// when the prompt names none ([`Prompt::sorted_by_use`], decision 0200): `file` for
+    /// every file prompt, and lists by the category's name. None for buffers and projects,
+    /// whose lists are the most recently used first already, nor for a picker, a URL prompt
+    /// or the kill ring, which keep their own ranking or order.
+    pub fn picks_list(&self) -> Option<&'static str> {
+        match self {
+            Category::Files { .. } => Some(crate::picks::FILES),
+            Category::Commands => Some("commands"),
+            Category::Themes => Some("themes"),
+            Category::Workspaces => Some("workspaces"),
+            Category::Bookmarks => Some("bookmarks"),
+            Category::Variables | Category::Packages | Category::Faces | Category::Characters => {
+                Some(self.name())
+            }
+            Category::Buffers
+            | Category::QualifiedBuffers
+            | Category::Projects
+            | Category::Picker
+            | Category::Urls
+            | Category::KillRing => None,
+        }
+    }
+
     /// Whether annotators annotate its candidates ([`crate::package::service::Annotate`],
     /// the marginalia package). A picker's and a URL prompt's notes are their own lines'
     /// content (where a match is, a page's title), and stay.
@@ -343,15 +374,19 @@ impl Prompt {
     }
 
     /// Remember what is picked from this prompt under the list name `list`, and offer the
-    /// candidates picked recently and often first (decision 0049). For lists whose order
-    /// means nothing of its own: commands, themes, notes entries.
+    /// candidates picked most recently first (decisions 0049, 0200). A prompt that names
+    /// none has the list of its category ([`Category::picks_list`]) or, unless it keeps its
+    /// order, of its history (`history:NAME`).
     pub fn sorted_by_use(mut self, list: impl Into<String>) -> Prompt {
         self.sorted_by_use = Some(list.into());
         self
     }
 
     /// Keep the candidates in the order given within each tier of match: for lists whose
-    /// order means something, such as places, a log or the most recent first.
+    /// order means something, such as places, a log, choices or the most recent first. Such
+    /// a prompt is not ordered by its category's or history's picks, only by a list it names
+    /// with [`Prompt::sorted_by_use`]; a file prompt is still ordered by the files picked
+    /// and opened last, then the directory's order (decision 0200).
     pub fn keep_order(mut self) -> Prompt {
         self.order = Order::Source;
         self
@@ -443,8 +478,12 @@ impl Prompt {
 
     /// A completion source that depends on the input. It replaces [`Prompt::candidates`].
     /// While the part of the input that is matched is empty, the input itself is selected, so
-    /// `RET` accepts what is typed and not the first entry of a directory.
+    /// `RET` accepts what is typed and not the first entry of a directory. The prompt's
+    /// category is the source's ([`CompletionSource::category`]) unless it says another.
     pub fn completion(mut self, source: impl CompletionSource + 'static) -> Prompt {
+        if self.category.is_none() {
+            self.category = source.category();
+        }
         self.source = Some(Arc::new(source));
         self
     }
@@ -779,6 +818,59 @@ pub const HISTORY_ANSWER_MAX: usize = 4096;
 
 // ----- matching --------------------------------------------------------------------------------
 
+/// The setting that says how candidate lists are sorted after the tier of their match, as
+/// Emacs's `completions-sort` (decision 0200).
+pub const COMPLETIONS_SORT: &str = "completions-sort";
+
+/// The values of `completions-sort`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompletionsSort {
+    /// What the owner picked from this kind of list, most recent first, then the list's own
+    /// order (or the score, for a list that does not keep its order). The default.
+    Historical,
+    /// Alphabetically, for a list that does not keep its order.
+    Alphabetical,
+    /// By the match's score, or the list's own order: nothing the owner picked counts.
+    Nil,
+}
+
+/// The list of picks of a prompt that names none (decision 0200): a file prompt that lists
+/// a directory has `file` always (the directory's order is no one's choice, and `RET` with
+/// nothing typed takes the input, so the order never answers for the owner); otherwise none
+/// for a dynamic prompt or one with another completion source (`sourced`), a question only
+/// the owner answers (the answer he gave last must not come first by habit), or one that
+/// keeps its order; else its category's, else its history's.
+fn default_picks_list(
+    category: Option<&Category>,
+    history: Option<&str>,
+    order: Order,
+    owner_only: bool,
+    sourced: bool,
+    lists_directory: bool,
+) -> Option<String> {
+    if let Some(category @ Category::Files { .. }) = category.filter(|_| lists_directory) {
+        return category.picks_list().map(str::to_owned);
+    }
+    if sourced || owner_only || order == Order::Source {
+        return None;
+    }
+    match category {
+        Some(category) => category.picks_list().map(str::to_owned),
+        None => history.map(|name| format!("history:{name}")),
+    }
+}
+
+/// Each candidate's place in alphabetical order (of `folded`, the texts in lower case).
+fn alphabetical_places(folded: &[String]) -> Vec<u32> {
+    let mut sorted: Vec<usize> = (0..folded.len()).collect();
+    sorted.sort_by(|a, b| folded[*a].cmp(&folded[*b]).then(a.cmp(b)));
+    let mut places = vec![0; folded.len()];
+    for (place, i) in sorted.into_iter().enumerate() {
+        places[i] = u32::try_from(place).unwrap_or(u32::MAX);
+    }
+    places
+}
+
 pub(crate) use crate::matching::component_matches;
 use crate::matching::{rank, Order};
 
@@ -884,6 +976,14 @@ impl Editor {
             sorted_by_use,
             order,
         } = prompt;
+        let default_picks = default_picks_list(
+            category.as_ref(),
+            history_name.as_deref(),
+            order,
+            owner_only,
+            dynamic || source.is_some(),
+            source.is_some(),
+        );
         let log_start = self.log.len();
         // What the window shows now is what a preview puts back.
         let snapshot = preview.then(|| self.preview_snapshot());
@@ -973,8 +1073,11 @@ impl Editor {
             secret_puts: self.kills_secret_puts(),
             log_start,
             // Another principal's prompt keeps its picks apart from the owner's, as its
-            // history: it neither records a pick nor is ordered by his (R100).
-            sorted_by_use: sorted_by_use.filter(|_| opener.is_none()),
+            // history: it neither records a pick nor is ordered by his (R100). A secret
+            // is no pick (R102).
+            sorted_by_use: sorted_by_use
+                .or(default_picks)
+                .filter(|_| opener.is_none() && !secret),
             order,
             used: Vec::new(),
             annotations: Default::default(),
@@ -1291,13 +1394,9 @@ impl Editor {
         candidates: Vec<Candidate>,
         folded: Vec<String>,
     ) -> bool {
-        let list = self
+        let used = self
             .minibuffer()
-            .and_then(|active| active.sorted_by_use.clone());
-        let used = list.map(|list| {
-            let texts: Vec<&str> = candidates.iter().map(|c| c.text.as_str()).collect();
-            self.picked_places(&list, &texts)
-        });
+            .map(|active| self.recency_places(active, &candidates, &folded));
         let Some(active) = self.minibuffer.active.as_deref_mut() else {
             return false;
         };
@@ -1385,14 +1484,64 @@ impl Editor {
         true
     }
 
-    /// Find the places of `active`'s candidates among the picks of its list, if it keeps
-    /// one.
+    /// Find the places `active`'s candidates sort by after their tier (`completions-sort`).
     fn minibuffer_places(&self, active: &mut Minibuffer) {
-        let Some(list) = &active.sorted_by_use else {
-            return;
-        };
-        let texts: Vec<String> = active.candidates.iter().map(|c| active.full(c)).collect();
-        active.used = self.picked_places(list, &texts);
+        let used = self.recency_places(active, &active.candidates, &active.folded);
+        active.used = used;
+    }
+
+    /// The places `candidates` (of the prompt `active`, `folded` in lower case) sort by
+    /// after their tier, as `completions-sort` says (decision 0200): `historical`, their
+    /// places among the picks of the prompt's list, a file prompt's among the files picked
+    /// and opened in the directory its input names; `alphabetical`, their places in
+    /// alphabetical order, for a prompt that does not keep its order; `nil`, none. Empty
+    /// when nothing sorts them.
+    fn recency_places(
+        &self,
+        active: &Minibuffer,
+        candidates: &[Candidate],
+        folded: &[String],
+    ) -> Vec<u32> {
+        if active.dynamic {
+            return Vec::new();
+        }
+        match self.completions_sort() {
+            CompletionsSort::Nil => Vec::new(),
+            CompletionsSort::Alphabetical => match active.order {
+                Order::Best => alphabetical_places(folded),
+                Order::Source => Vec::new(),
+            },
+            CompletionsSort::Historical => {
+                let Some(list) = &active.sorted_by_use else {
+                    return Vec::new();
+                };
+                let texts: Vec<String> = match &active.category {
+                    Some(Category::Files { dir }) if active.source.is_some() => {
+                        return self.file_pick_places(dir, &active.base, candidates);
+                    }
+                    // Paths listed whole: each by its absolute path, as it is picked.
+                    Some(Category::Files { dir }) => candidates
+                        .iter()
+                        .map(|c| {
+                            self.file_pick_text(&active.full(c), dir)
+                                .unwrap_or_default()
+                        })
+                        .collect(),
+                    _ => candidates.iter().map(|c| active.full(c)).collect(),
+                };
+                self.picked_places(list, &texts)
+            }
+        }
+    }
+
+    /// How the candidate lists are sorted after the tier of their match
+    /// (`completions-sort`, decision 0200).
+    pub fn completions_sort(&self) -> CompletionsSort {
+        match self.setting_str_in(COMPLETIONS_SORT, None).as_deref() {
+            Some("alphabetical") => CompletionsSort::Alphabetical,
+            Some("nil") => CompletionsSort::Nil,
+            _ => CompletionsSort::Historical,
+        }
     }
 
     /// Make the open prompt return to `buffer` when it closes. Returns whether a prompt is
@@ -1489,10 +1638,15 @@ impl Editor {
             .and_then(|active| {
                 let list = active.sorted_by_use.clone()?;
                 let known = active.candidates.iter().any(|c| active.full(c) == answer);
-                known.then_some(list)
+                // A file is remembered by its absolute path, whatever the input's form.
+                let text = match &active.category {
+                    Some(Category::Files { dir }) => self.file_pick_text(answer.as_str(), dir)?,
+                    _ => answer.clone(),
+                };
+                known.then_some((list, text))
             });
-        if let Some(list) = picked {
-            self.record_pick(&list, &answer);
+        if let Some((list, text)) = picked {
+            self.record_pick(&list, &text);
         }
         let opener = self.minibuffer.opened_by.take();
         let chain = std::mem::take(&mut self.minibuffer.opened_chain);
@@ -1764,6 +1918,22 @@ fn count(inv: &Invocation) -> i64 {
 /// while a prompt is active.
 pub(crate) fn install(ed: &mut Editor) {
     use Effect::{Local, Reversible};
+
+    ed.define_core_setting(
+        crate::settings::spec(
+            COMPLETIONS_SORT,
+            crate::package::SettingKind::Choice(&["historical", "alphabetical", "nil"]),
+            Value::Str("historical".to_owned()),
+            "How candidate lists are sorted after how well each candidate matches what is \
+             typed. historical (the default): what was picked from this kind of list most \
+             recently first (M-x's commands, the files picked and opened in a file prompt's \
+             directory, a prompt's history), then the list's own order or the best match, as \
+             vertico's history sorting. alphabetical: alphabetically, except for lists whose \
+             order means something. nil: by the best match, or the list's own order. Buffer \
+             and project lists are the most recently used first whatever it says.",
+        ),
+        None,
+    );
 
     for layer in [
         MINIBUFFER_LAYER,

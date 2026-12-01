@@ -98,12 +98,16 @@ fn input_is(processes: &MemProcesses, bytes: &[u8]) -> bool {
 
 /// Stage 2's acceptance test: `/bin/sh` on a real pty, `echo hi` and return typed as keys;
 /// the buffer has the prompt, the command and its output, and undo in another buffer is
-/// not disturbed by the mirror.
+/// not disturbed by the mirror. The shell reads no startup files and its prompt is `$ `:
+/// as a login shell it takes the machine's prompt (macOS's own `/etc/bashrc` sets
+/// `\h:\W \u\$ `), and one that wraps the command line, or adds to it, leaves no line
+/// ending in `echo hi` (as on CI's runner).
 // spec: platform/terminals#R31, platform/terminals#R32
 #[test]
 fn real_shell_output_is_mirrored_outside_the_undo_log() {
     let (mut ed, woken) = editor();
-    ed.set_terminal_shell("/bin/sh");
+    let shell = script("plain-sh", "ENV=/dev/null PS1='$ ' exec /bin/sh -i");
+    ed.set_terminal_shell(shell.to_str().unwrap());
     let notes = ed.current_buffer();
     key(&mut ed, "i");
     type_keys(&mut ed, "ab");

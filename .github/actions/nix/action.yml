@@ -1,0 +1,68 @@
+# Nix, with the store of edom's dev shell from the Actions cache (decision 0201): one cache
+# entry, the whole /nix, keyed on the flake (flake.nix, flake.lock, nix/). The dev shell is
+# built only when the cache has no entry for the flake: libghostty-vt's Zig build (four
+# minutes) and the downloads from cache.nixos.org happen once per flake change, not once per
+# job. The entry is saved as soon as the dev shell is built, whatever the job's checks do
+# after. Then the dev shell's cargo and rustc are put on PATH for the steps after it
+# (Swatinem/rust-cache runs them); the checks themselves still run in `nix develop`.
+#
+# ci.yml and package.yml use it; every action is pinned by commit, its tag in the comment.
+name: edom's Nix
+description: Nix and the store of edom's dev shell, from the Actions cache
+inputs:
+  edom:
+    description: The edom checkout whose flake gives the dev shell
+    default: .
+  lookup-only:
+    description: >-
+      "true" to only look the entry up, and build and save it when it is missing (a job
+      that warms the cache for the jobs after it); the store is not restored on a hit
+    default: "false"
+  build:
+    description: >-
+      More installables to realise with the dev shell when it is built, so they are in the
+      entry too (`nix build --inputs-from EDOM`)
+    default: ""
+outputs:
+  hit:
+    description: '"true" when the cache had the entry for this flake'
+    value: ${{ steps.restore.outputs.hit-primary-key }}
+runs:
+  using: composite
+  steps:
+    - uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+    - name: Cache key
+      id: key
+      shell: bash
+      working-directory: ${{ inputs.edom }}
+      run: |
+        hash="$( { cat flake.nix flake.lock; find nix -type f | LC_ALL=C sort | xargs cat; } | shasum -a 256 | cut -c1-24)"
+        echo "key=nix-$RUNNER_OS-$RUNNER_ARCH-$hash" >> "$GITHUB_OUTPUT"
+    - name: Restore the store
+      id: restore
+      uses: nix-community/cache-nix-action/restore@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: ${{ steps.key.outputs.key }}
+        lookup-only: ${{ inputs.lookup-only }}
+    - name: Build the dev shell
+      if: steps.restore.outputs.hit-primary-key != 'true'
+      shell: bash
+      working-directory: ${{ inputs.edom }}
+      env:
+        BUILD: ${{ inputs.build }}
+      run: |
+        nix develop -c true
+        if [ -n "$BUILD" ]; then
+          # shellcheck disable=SC2086 # a list of installables
+          nix build --no-link --inputs-from . $BUILD
+        fi
+    - name: Save the store
+      if: steps.restore.outputs.hit-primary-key != 'true'
+      uses: nix-community/cache-nix-action/save@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: ${{ steps.key.outputs.key }}
+    - name: The dev shell's cargo and rustc on PATH
+      if: inputs.lookup-only != 'true'
+      shell: bash
+      working-directory: ${{ inputs.edom }}
+      run: nix develop -c sh -c 'dirname "$(command -v cargo)"; dirname "$(command -v rustc)"' >> "$GITHUB_PATH"

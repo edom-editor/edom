@@ -1165,6 +1165,52 @@ pub fn detach_from_terminal(command: &mut std::process::Command) {
     }
 }
 
+/// Mark every descriptor of this process from 3 up close-on-exec, so that a program it
+/// starts next inherits only what the spawn gives it (its standard streams). Everything
+/// edom opens is close-on-exec already (std, rustix and the opens here ask for it); what
+/// this is for is a descriptor the process inherited open from whatever started it (a CI
+/// runner's, a shell's `exec 3<file`), which every child would otherwise inherit in turn,
+/// the sandboxed runtimes among them (spec/security/broker.md#R89). The descriptors are
+/// listed from `/dev/fd`; one closed meanwhile is passed over.
+#[cfg(unix)]
+pub fn close_inherited_on_exec() -> std::io::Result<()> {
+    use rustix::io::{fcntl_getfd, fcntl_setfd, FdFlags};
+    use std::os::fd::BorrowedFd;
+
+    let mut open = Vec::new();
+    for entry in std::fs::read_dir("/dev/fd")? {
+        let entry = entry?;
+        if let Some(fd) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<i32>().ok())
+        {
+            if fd > 2 {
+                open.push(fd);
+            }
+        }
+    }
+    // The listing's own descriptor is closed by now: its fcntl fails with EBADF.
+    for fd in open {
+        // SAFETY: `fd` is a descriptor number this process had open a moment ago, borrowed
+        // for two fcntl calls and not kept. Neither call reads or writes through it, nor
+        // closes it: if it was closed meanwhile they fail with EBADF, which is passed over,
+        // and if its number was reused they mark that descriptor close-on-exec, as every
+        // descriptor edom opens is.
+        let borrowed = unsafe { BorrowedFd::borrow_raw(fd) };
+        let Ok(flags) = fcntl_getfd(borrowed) else {
+            continue;
+        };
+        if !flags.contains(FdFlags::CLOEXEC) {
+            match fcntl_setfd(borrowed, flags | FdFlags::CLOEXEC) {
+                Ok(()) | Err(rustix::io::Errno::BADF) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    Ok(())
+}
+
 // ---- Additions for the session: limits, modes, frames, encoders, text --------------------
 //
 // The same rules as above hold for every block below: live handles owned by the value the

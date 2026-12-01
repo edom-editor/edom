@@ -774,7 +774,9 @@ The core calls them only as `window.__edom && __edom.NAME(ARGS)` in a `WebComman
   - prompt: `<origin><frame> asks: <text> `, the page's default as initial input.
   - upload: `<origin><frame> wants a file to upload: `, from the buffer's default
     directory; one existing file (or directory when the page asked for directories) is
-    sent, anything else sends nothing (`Nothing uploaded: <path> is not a file`).
+    sent, anything else sends nothing (`Nothing uploaded: <path> is not a file`). It is a
+    file prompt as find-file's (category `file`: paths complete, annotated, the files
+    opened last first; spec/input/minibuffer.md#R105, R106), with no preview.
   A page's text is shown on one line: control characters and white space runs become one
   space, at most 300 characters then `…`.
 - **R111.** What `always` grants is kept per (profile, origin, kind); those of `private`
@@ -1622,7 +1624,7 @@ windowed (WV-0058): they run with a real WKWebView and are not part of a headles
 | R100–R102, R104 | `shell/tests/web.rs::attachments_and_a_captured_pdf_are_downloaded`; `core/src/web/download.rs::tests::a_download_says_whether_it_is_a_pdf`. Keeping without a directory and the 16 tries are unchecked headless. |
 | R103 | `core/src/web/download.rs::tests::a_free_name_is_never_one_that_exists`, `names_are_kept_inside_the_directory` |
 | R105 | unchecked |
-| R106–R110 | `core/tests/web_ask.rs::the_camera_is_refused_unless_the_owner_says_yes`, `questions_wait_their_turn_and_dialogs_show_the_origin`, `a_question_waits_for_another_prompt_and_a_closed_page_s_are_refused`, `an_upload_is_one_file_the_owner_names`, `a_page_cannot_flood_the_minibuffer_nor_ask_out_of_sight`; `core/src/web/ask.rs::tests::what_a_page_says_is_one_short_line`; `shell/tests/web.rs::dialogs_uploads_and_permissions_are_asked_in_the_minibuffer` |
+| R106–R110 | `core/tests/web_ask.rs::the_camera_is_refused_unless_the_owner_says_yes`, `questions_wait_their_turn_and_dialogs_show_the_origin`, `a_question_waits_for_another_prompt_and_a_closed_page_s_are_refused`, `an_upload_is_one_file_the_owner_names`, `an_upload_prompt_completes_files_as_find_file_does`, `a_page_cannot_flood_the_minibuffer_nor_ask_out_of_sight`; `core/src/web/ask.rs::tests::what_a_page_says_is_one_short_line`; `shell/tests/web.rs::dialogs_uploads_and_permissions_are_asked_in_the_minibuffer` |
 | R111 | `core/tests/web_ask.rs::always_is_kept_per_profile_and_origin_in_a_private_file_and_can_be_taken_back`, `a_private_page_s_grant_lasts_for_the_run` |
 | R112 | `c_g_in_a_field_edits_it_in_a_buffer_and_c_c_c_c_writes_it_back`, `a_field_that_is_gone_or_a_page_that_navigated_keeps_the_buffer`, `password_and_other_secret_fields_are_not_edited`, `a_field_of_a_private_page_is_edited_and_kept_nowhere`; `shell/tests/web.rs::c_g_edits_a_field_in_a_buffer_and_writes_it_back` |
 | R113 | `the_reader_writes_the_article_without_the_pages_navigation_and_forms` |

@@ -409,6 +409,10 @@ impl Editor {
             return;
         };
         let mut changed = remember(&mut self.pickers.recent_files, &path, RECENT_FILES_MAX);
+        // File prompts offer it first in its directory (decision 0200).
+        if let Some(text) = path.to_str() {
+            self.record_pick(crate::picks::FILES, text);
+        }
         if let Some(root) = path.parent().and_then(|dir| self.project_of(dir)) {
             changed |= remember(&mut self.pickers.projects, &root, PROJECTS_MAX);
         }
@@ -484,10 +488,12 @@ impl Editor {
         source: Source,
         preview: bool,
     ) -> Result<(), WireError> {
-        // A project's files are offered as most recently and often picked first (decision
-        // 0049); lines, matches and places keep their order.
+        // A project's files are offered as most recently picked first (decisions 0049,
+        // 0200) unless completions-sort says otherwise; lines, matches and places keep
+        // their order.
         let list = matches!(source, Source::Files { .. })
             .then(|| format!("project-files:{}", root.display()));
+        let sorted = self.completions_sort() == crate::minibuffer::CompletionsSort::Historical;
         let mut ask = Prompt::call(prompt, |ed, _| ed.picker_finish())
             .require_match(true)
             .dynamic()
@@ -497,7 +503,10 @@ impl Editor {
             ask = ask.sorted_by_use(list.clone());
         }
         self.prompt(ask)?;
-        let picks = list.map(|list| self.pick_order(&list)).unwrap_or_default();
+        let picks = list
+            .filter(|_| sorted)
+            .map(|list| self.pick_order(&list))
+            .unwrap_or_default();
         let serial = self.minibuffer().map_or(0, crate::Minibuffer::serial);
         let job = Job::start(
             source,

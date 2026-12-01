@@ -423,6 +423,95 @@ fn an_upload_is_one_file_the_owner_names() {
     assert!(ed.message().unwrap().contains("Nothing uploaded"));
 }
 
+/// The upload prompt is a file prompt as find-file's: its category is `file` (so the
+/// marginalia package annotates it), paths complete, the files the owner opened in the
+/// directory come first, and none of it reaches the page: with nothing typed `RET` still
+/// sends nothing, whatever is listed first (spec/input/minibuffer.md#R105).
+// spec: web/browser#R110, input/minibuffer#R105, input/minibuffer#R106
+#[test]
+fn an_upload_prompt_completes_files_as_find_file_does() {
+    let fs = files();
+    fs.add_file("/home/me/notes.txt", "n");
+    fs.add_dir("/home/me/Downloads");
+    let mut ed = editor(&fs);
+    ed.set_downloads_dir(Some(PathBuf::from("/home/me/Downloads")));
+    ed.open_local_file("/home/me/notes.txt").unwrap();
+    let page = open(&mut ed, URL);
+    for (request, directories) in [(1, false), (2, true)] {
+        ed.web_question(
+            page,
+            request,
+            ORIGIN,
+            true,
+            WebQuestion::Files {
+                multiple: false,
+                directories,
+            },
+        );
+        let asked = ed.minibuffer().expect("asked");
+        assert!(
+            matches!(asked.category(), Some(edom_core::Category::Files { .. })),
+            "{:?}",
+            asked.category()
+        );
+        assert_eq!(asked.category().unwrap().name(), "file");
+        key(&mut ed, "C-g");
+        assert_eq!(answers(&mut ed), [(request, None)]);
+    }
+    ed.web_question(
+        page,
+        3,
+        ORIGIN,
+        true,
+        WebQuestion::Files {
+            multiple: false,
+            directories: false,
+        },
+    );
+    let shown = |ed: &Editor| -> Vec<String> {
+        let mini = ed.minibuffer().unwrap();
+        (0..mini.matches().len())
+            .map(|i| mini.matched(i).unwrap().text.clone())
+            .collect()
+    };
+    // The file opened last comes first, then the directory's order.
+    assert_eq!(
+        shown(&ed),
+        ["notes.txt", "Downloads/", "statement.pdf", "web/"]
+    );
+    // Nothing typed: the input is selected, and RET sends nothing.
+    assert_eq!(ed.minibuffer().unwrap().selected(), None);
+    key(&mut ed, "RET");
+    assert_eq!(answers(&mut ed), [(3, None)]);
+    // TAB completes a path.
+    ed.web_question(
+        page,
+        4,
+        ORIGIN,
+        true,
+        WebQuestion::Files {
+            multiple: false,
+            directories: false,
+        },
+    );
+    for c in "stat".chars() {
+        ed.handle_key(KeyChord::char(c));
+    }
+    key(&mut ed, "TAB");
+    let input = ed.minibuffer().map(|m| m.buffer()).unwrap();
+    assert_eq!(ed.buffer(input).unwrap().text(), "~/statement.pdf");
+    key(&mut ed, "RET");
+    assert_eq!(
+        answers(&mut ed),
+        [(
+            4,
+            Some(WebAnswer::Files(vec![PathBuf::from(
+                "/home/me/statement.pdf"
+            )]))
+        )]
+    );
+}
+
 // spec: web/browser#R17, web/browser#R18
 #[test]
 fn a_window_a_page_opens_is_a_page_of_its_own_next_to_its_opener() {

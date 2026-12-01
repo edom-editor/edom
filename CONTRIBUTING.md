@@ -49,6 +49,10 @@ The tests come in tiers (decision 0153):
   directory) from reading that worktree's files.
 - `just check` opens no window and runs in CI. The tests of web pages in a real window
   (`just test-web`) are not part of it; they make a window that is never shown.
+- CI (`.github/workflows/ci.yml`, decision 0201) runs on macOS in the dev shell, with its
+  Nix store and the compiled dependencies cached. Each package repository's CI runs its
+  `just check` against edom's main, and edom's `packages` workflow runs them all after a
+  push to main passes.
 - The headless end-to-end tests are in `tests/integration/`; they drive keys through the
   core and the real Racket runtime.
 - The guides' examples are tests: every `racket`, `elisp` and `rust` block in

@@ -12,8 +12,9 @@
 //! component in an orderless way, or needs flex for one. Within a tier a [`Scored::score`]
 //! says how good the match is, in the manner of fzf's: each matched character scores, more
 //! at the start of the candidate and of a word, more again in a run of consecutive
-//! characters, and every gap costs. The lists sort by tier, then by how recently and often
-//! the owner picked the candidate ([`crate::picks`]), then by score, then shorter first.
+//! characters, and every gap costs. The lists sort by tier, then by how recently the owner
+//! picked the candidate ([`crate::picks`]), then by score, then shorter first; a list whose
+//! order means something sorts by tier, then recency, then its own order (decision 0200).
 //!
 //! Candidates are matched folded to lower case; [`fold`] makes that form once per
 //! candidate, not per key.
@@ -438,8 +439,8 @@ pub enum Order {
     /// By tier, then use, then score, then length, then the source's order.
     #[default]
     Best,
-    /// By tier, then the source's order: a list whose order means something. Picks do
-    /// not count.
+    /// By tier, then use, then the source's order: a list whose order means something.
+    /// Only a prompt that has a list of picks (decision 0200) is given places to sort by.
     Source,
 }
 
@@ -470,10 +471,10 @@ impl Ranked {
     pub fn key(&self, order: Order) -> u128 {
         let index = u128::from(u32::try_from(self.index).unwrap_or(u32::MAX));
         let tier = (self.tier as u128) << 120;
-        if order == Order::Source {
-            return tier | index;
-        }
         let used = u128::from(self.used) << 88;
+        if order == Order::Source {
+            return tier | used | index;
+        }
         let score = u128::from((i64::from(i32::MAX) - i64::from(self.score)) as u32) << 56;
         let len = (self.len.min(0xff_ffff) as u128) << 32;
         tier | used | score | len | index
@@ -483,6 +484,7 @@ impl Ranked {
     pub fn in_order(&self, other: &Ranked) -> Ordering {
         self.tier
             .cmp(&other.tier)
+            .then(self.used.cmp(&other.used))
             .then(self.index.cmp(&other.index))
     }
 }
@@ -490,13 +492,13 @@ impl Ranked {
 /// The candidates (`folded`, in lower case) that match `input`, as indices, best first.
 /// `used` gives each candidate's place among the owner's picks (`u32::MAX` if never picked),
 /// or is empty when the list remembers none. With an empty input every candidate is
-/// returned, those picked first.
+/// returned, those picked first, in either order.
 pub fn rank(folded: &[String], input: &str, used: &[u32], order: Order) -> Vec<usize> {
     let used_of = |i: usize| used.get(i).copied().unwrap_or(u32::MAX);
     let matcher = Matcher::new(input);
     if matcher.is_empty() {
         let mut all: Vec<usize> = (0..folded.len()).collect();
-        if !used.is_empty() && order == Order::Best {
+        if !used.is_empty() {
             all.sort_by_key(|i| used_of(*i));
         }
         return all;
@@ -712,6 +714,22 @@ mod tests {
         assert_eq!(order(""), list);
         assert_eq!(order("undo"), ["undo-a", "b-undo-x", "a-undo"]);
         assert_eq!(order("bdx"), ["b-undo-x"], "flex still matches");
+    }
+
+    // spec: input/minibuffer#R13
+    #[test]
+    fn a_list_in_source_order_puts_its_picks_first_then_keeps_its_order() {
+        let list = ["b-undo-x", "undo-a", "a-undo", "c-undo"];
+        let never = u32::MAX;
+        let order = |input: &str| -> Vec<&str> {
+            rank_texts(&list, input, &[never, never, 0, never], Order::Source)
+                .into_iter()
+                .map(|i| list[i])
+                .collect()
+        };
+        assert_eq!(order(""), ["a-undo", "b-undo-x", "undo-a", "c-undo"]);
+        // The tier first, then the pick, then the list's order (not the score).
+        assert_eq!(order("undo"), ["undo-a", "a-undo", "b-undo-x", "c-undo"]);
     }
 
     /// Not a test of behaviour: how long ranking takes, printed (`just test-timing`, or

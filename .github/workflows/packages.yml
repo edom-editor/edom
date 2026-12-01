@@ -1,0 +1,51 @@
+# Every package repository and the distribution against the edom commit that `ci` has just
+# passed on main (decision 0201), as `just test-packages` does locally: an API change is seen
+# breaking a package after it lands. Not required; it runs after `ci`, so the Nix store is in
+# the cache, and saves no compiled dependencies (fourteen entries would crowd out ci's).
+name: packages
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages
+  cancel-in-progress: true
+
+jobs:
+  package:
+    # Only after a push to main that passed (a pull request's branch may be named main).
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.conclusion == 'success')
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        package:
+          - edom-agda
+          - edom-bookmark
+          - edom-dired
+          - edom-envrc
+          - edom-helia
+          - edom-jinx
+          - edom-latex
+          - edom-lsp
+          - edom-magit
+          - edom-majutsu
+          - edom-marginalia
+          - edom-vc
+          - edom-wgrep
+          - dist
+    uses: ./.github/workflows/package.yml
+    with:
+      repository: edom-editor/${{ matrix.package }}
+      edom-ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      run: ${{ matrix.package == 'dist' && 'just fmt-check lint test && cargo build --bin edom' || 'just check' }}
+      save-cargo: false

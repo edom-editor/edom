@@ -191,14 +191,16 @@ impl Prompt {
     }
 
     /// Remember what is picked from this prompt under the list name `list`, and offer the
-    /// candidates picked recently and often first (decision 0049). For lists whose order
-    /// means nothing of its own: commands, themes, notes entries.
+    /// candidates picked most recently first (decisions 0049, 0200). A prompt that names
+    /// none has its category's list, or, unless it keeps its order, its history's.
     pub fn sorted_by_use(self, list: impl Into<String>) -> Prompt {
         self.with(|p| p.sorted_by_use(list))
     }
 
     /// Keep the candidates in the order given within each tier of match: for lists whose
-    /// order means something, such as places, a log or the most recent first.
+    /// order means something, such as places, a log, choices or the most recent first. Only
+    /// a list named with [`Prompt::sorted_by_use`] goes before that order; a file prompt's
+    /// recently opened files always do (decision 0200).
     pub fn keep_order(self) -> Prompt {
         self.with(|p| p.keep_order())
     }

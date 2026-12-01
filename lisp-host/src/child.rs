@@ -314,6 +314,10 @@ fn launch(
     // was started from goes to edom, whose quit then ends the runtime, and not to the
     // runtime first (spec/shell/app.md#R111).
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    // Only its standard streams: a descriptor this process inherited open (not one of
+    // edom's, which are all close-on-exec) would reach the runtime past its sandbox
+    // (spec/security/broker.md#R89).
+    edom_core::close_inherited_on_exec().map_err(HostError::Spawn)?;
     let mut child = command.spawn().map_err(HostError::Spawn)?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -343,7 +347,8 @@ pub(crate) const PROGRAM_STARTUP: Duration = Duration::from_secs(10);
 /// input. Its arguments are the core's first (`--socket-fd 0 --id-base N`), then its
 /// manifest's, each one argument: nothing is read by a shell. Nothing else of the core's
 /// reaches it: no init file, no owner directory, no `--package`; every descriptor but its
-/// three standard streams is closed at exec (std opens every descriptor close-on-exec).
+/// three standard streams is closed at exec (std opens every descriptor close-on-exec, and
+/// [`launch`] marks those this process inherited).
 fn spawn_program(
     config: &HostConfig,
     program: &crate::sandbox::ProgramLaunch,

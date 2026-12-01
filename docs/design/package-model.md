@@ -676,6 +676,10 @@ the distribution manifest, with no second format:
 - **Against edom's head:** `scripts/test-packages.sh` in the edom repository runs every
   `~/edom-packages/*` test suite with `edom-api` patched to the working checkout, so an API
   change is seen breaking its users before it lands.
+- **In CI** (decision 0201): each package repository and the distribution run edom's
+  reusable workflow (`.github/workflows/package.yml`) against edom's main, with edom's
+  crates patched to that checkout; edom's `packages` workflow runs it over all of them after
+  `ci` passes on main.
 
 ### 8.5 vc, and dependencies between package repositories
 

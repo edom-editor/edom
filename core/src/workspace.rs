@@ -1059,6 +1059,7 @@ pub(crate) fn install(ed: &mut Editor) {
                 ed.prompt(
                     Prompt::new("Move buffer to workspace: ", action)
                         .candidates(candidates)
+                        .category(crate::minibuffer::Category::Workspaces)
                         .sorted_by_use("workspaces"),
                 )
             }

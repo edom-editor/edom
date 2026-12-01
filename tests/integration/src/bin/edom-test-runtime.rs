@@ -588,6 +588,10 @@ fn probe(conn: &Conn, probe_dir: Option<&str>, probe_home: Option<&str>) -> Stri
     {
         Ok(out) if out.status.success() => "ok".to_owned(),
         Ok(_) => "denied".to_owned(),
+        // /bin/echo is there (the test checks it outside the sandbox): a lookup that fails
+        // is the profile's refusal too: on CI's macOS 15 the refused exec answers ENOENT,
+        // on macOS 27 EPERM.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => "denied".to_owned(),
         Err(e) => os::<()>(Err(e)),
     };
     let write = match probe_dir {

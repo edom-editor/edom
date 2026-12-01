@@ -760,6 +760,9 @@ impl Editor {
                     })
                 })
                 .keep_order()
+                // A file prompt as find-file's: paths complete, and the marginalia package
+                // annotates them (size, modes, age) for the owner; the page sees none of it.
+                // No preview: it would show the files in the page's own window.
                 .completion(PathCompletion { dir })
                 .initial_input(initial)
                 // What is uploaded is the owner's typed choice alone (R152).

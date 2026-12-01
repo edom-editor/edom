@@ -510,8 +510,8 @@ list   = "(list " STRING *(" (" STRING " " NAT " " NAT " " NAT ")") ")"
 Lists are written sorted by name. Reading drops every line whose trimmed start is `;;`, then
 parses; the version MUST be at most 1 (a higher one is an error, R33); unknown items are ignored; a pick
 not of four fields of the right kinds is dropped; picks older than 365 days are forgotten and a
-list keeps at most 200 (the 5 most recent, then the most frequent, counts halving every 30
-days); a list left empty is dropped; at most 100 lists are kept (the least recently picked goes).
+list keeps at most 200, the most recent (decision 0200; `uses` is kept but orders nothing);
+a list left empty is dropped; at most 100 lists are kept (the least recently picked goes).
 
 ### 5.3 `history`
 
@@ -645,7 +645,7 @@ By attacker (`docs/threat-model.md`):
 | R22, R24 (restore) | `shell/src/session.rs::tests::safe_mode_leaves_the_session_file_until_it_is_restored` |
 | R23 | `shell/src/startup.rs::tests::a_start_that_finishes_leaves_no_marker`, `::starts_that_do_not_finish_are_counted_and_say_where_they_stopped` |
 | R24 | `shell/src/startup.rs::tests::safe_mode_comes_from_the_last_start_the_flag_or_option` |
-| R25, §5.2 | `core/src/picks.rs::tests::the_file_reads_back_what_was_written`, `::the_recent_come_first_then_the_frequent`, `::counts_age_and_old_picks_are_forgotten`, `::a_list_keeps_at_most_its_share`, `core/tests/picks.rs` |
+| R25, §5.2 | `core/src/picks.rs::tests::the_file_reads_back_what_was_written`, `::the_most_recent_come_first_however_often_the_others_were_picked`, `::old_picks_are_forgotten`, `::a_list_keeps_at_most_its_share`, `core/tests/picks.rs` |
 | R26, §5.3 | `core/src/history/mod.rs::tests::the_file_reads_back_what_was_written`, `::a_newer_file_or_another_file_is_not_read`, `::titles_lose_their_control_characters`, `core/tests/history.rs` |
 | R27, §5.5 | `core/tests/trust.rs`, the distribution's the_trust_file_is_sealed_and_a_plain_one_is_taken_only_once |
 | R28, §5.6 | `core/src/grants.rs::tests::file_grants_cover_what_is_below_and_the_file_round_trips`, `core/tests/grants.rs` |
@@ -729,7 +729,7 @@ Tagged today: `core/tests/session.rs` (two R30 tests), `core/tests/data_safety.r
 - `core/src/fs.rs::tests::a_broken_file_is_moved_aside`, `kept_files_have_three_backups_made_once_a_run_an_hour_or_when_they_shrink`, `backups_are_due_on_the_first_write_hourly_and_when_a_file_shrinks` (R13, R18)
 - `shell/src/session.rs::tests::the_session_is_saved_when_idle_and_on_quit_and_restored_at_the_next_start`, `saves_that_pile_up_are_written_once_and_the_last_one_wins`, `an_unreadable_session_is_moved_aside_and_not_saved_over`, `a_session_from_a_newer_version_is_never_written_over`, `the_file_saved_over_is_backed_up`, `after_a_caught_panic_the_session_is_not_saved_over`, `safe_mode_leaves_the_session_file_until_it_is_restored` (R5, R11 to R16, R18, R19, R22, R24)
 - `shell/src/startup.rs::tests::a_start_that_finishes_leaves_no_marker`, `starts_that_do_not_finish_are_counted_and_say_where_they_stopped`, `safe_mode_comes_from_the_last_start_the_flag_or_option` (R23, R24, R35; tagged only with `shell/app` rules today)
-- `core/src/picks.rs::tests::the_file_reads_back_what_was_written`, `the_recent_come_first_then_the_frequent`, `counts_age_and_old_picks_are_forgotten`, `a_list_keeps_at_most_its_share`; `core/src/history/mod.rs::tests::the_file_reads_back_what_was_written`, `a_newer_file_or_another_file_is_not_read`, `titles_lose_their_control_characters` (R25, R26, R33, §5.2, §5.3)
+- `core/src/picks.rs::tests::the_file_reads_back_what_was_written`, `the_most_recent_come_first_however_often_the_others_were_picked`, `old_picks_are_forgotten`, `a_list_keeps_at_most_its_share`; `core/src/history/mod.rs::tests::the_file_reads_back_what_was_written`, `a_newer_file_or_another_file_is_not_read`, `titles_lose_their_control_characters` (R25, R26, R33, §5.2, §5.3)
 - `core/src/grants.rs::tests::file_grants_cover_what_is_below_and_the_file_round_trips`; `core/src/input_method/table.rs::tests::the_cache_round_trips_and_knows_its_source` (R28, R29)
 
 ## 10. Divergences

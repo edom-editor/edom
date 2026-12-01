@@ -39,8 +39,11 @@ effect classes a prompt's command runs under (spec/commands.md).
   `file`, `buffer`, `bookmark`, `url`, `command`, `variable`, `package`, `theme`,
   `workspace`, `project`, `kill-ring`, `face`, `unicode-name`.
 - **History**: a named list of accepted answers, oldest first.
-- **Picks**: per list name, what the owner accepted from lists that opt in, with recency and
-  frequency (`core/src/picks.rs`).
+- **Picks**: per list name, what the owner accepted from a prompt's list, most recent first
+  (`core/src/picks.rs`). A prompt's **list** is the one it names (`sorted_by_use`), else
+  its category's or history's (R102); the list `file` also holds every file opened.
+- **Kept order**: a prompt made with `keep_order` (`Source`): its candidates' order means
+  something (choices, a log, a list already most recent first).
 
 ## 3. Interface
 
@@ -72,6 +75,7 @@ effect classes a prompt's command runs under (spec/commands.md).
 | `candidate-rows` | `size`: a positive number of rows, or `"N%"` with N from 1 to 100 | `"40%"` | R33 |
 | `popup-rows` | `size` | `"40%"` | the completion popup at point; same rule |
 | `savehist-mode` | boolean (a global minor mode) | `#f` | R71 |
+| `completions-sort` | one of `historical`, `alphabetical`, `nil` (`#f`) | `historical` | R104 |
 
 ### Rust (`edom_core`, re-exported in `edom_api`)
 
@@ -79,6 +83,9 @@ effect classes a prompt's command runs under (spec/commands.md).
 `.completion(impl CompletionSource)`, `.require_match(bool)`, `.initial_input(s)`,
 `.history(name)`, `.category(Category)`, `.preview(bool)`, `.owner_only()`, `.secret()`,
 `.takes_input(bool)`, `.layer(name)`, `.sorted_by_use(list)`, `.keep_order()`.
+`CompletionSource::category` (a source's own category; `PathCompletion`'s is `file`).
+`Category::picks_list()`. `Editor::completions_sort()`, `CompletionsSort`,
+`COMPLETIONS_SORT`.
 `Candidate::new`, `Candidate::annotated`. `PromptAction::{Command, Call}`,
 `AfterPrompt::{Done, Run { command, prefix_arg, args }}`. `CompletionSource` (`base_len`,
 `candidates`, `enters`). `Editor::prompt(Prompt)`, `abort_prompt()`, `minibuffer()`,
@@ -167,8 +174,9 @@ used.
 - **R13.** With the default order (`Best`) matches MUST sort by tier, then place among the
   owner's picks of the prompt's list (never picked last), then score (higher first), then
   length in characters (shorter first), then the source's order. With `keep_order`
-  (`Source`) they sort by tier, then the source's order. With an empty pattern every
-  candidate is listed, picked ones first in `Best` order.
+  (`Source`) they sort by tier, then place among the picks, then the source's order. With
+  an empty pattern every candidate is listed, picked ones first in either order. What the
+  place is follows `completions-sort` (R104); a prompt with no list has none.
 - **R14.** After matching, the first match MUST be selected, except that a sourced prompt
   whose pattern is empty or blank selects the input (so `RET` accepts what is typed), and no
   matches selects nothing.
@@ -216,12 +224,12 @@ used.
   the stashed input. Past the oldest it MUST say `No older input in the history`,
   past the stash `No newer input, and no default`, and without a history `No
   history`, changing nothing.
-- **R32.** A prompt with `sorted_by_use(list)` MUST record an accepted answer that is one of
-  its candidates' full forms as a pick of `list`. A list's order MUST be its 5 most recent
-  picks, most recent first, then its other picks by frequency (uses halving every 30 days
-  without a pick; ties by recency). A list keeps at most 200 picks (the 5 most recent, then
-  the most frequent); a pick not repeated for 365 days is forgotten; at most 100 lists are
-  kept, the least recently picked from going first.
+- **R32.** A prompt with a list (R102) MUST record an accepted answer that is one of its
+  candidates' full forms as a pick of the list (a file prompt's as its absolute path, R105).
+  A list's order MUST be its picks, most recent first (decision 0200; it was the 5 most
+  recent then by frequency before). A list keeps at most 200 picks, the most recent; a pick
+  not repeated for 365 days is forgotten and not offered first; at most 100 lists are kept,
+  the least recently picked from going first.
 - **R33.** `candidate-rows` MUST give the rows the candidate list shows at most: N rows (at
   least 1), or N percent of the rows the frame's text area has room for, rounded down and at
   least 4. A value that is not a `size` MUST be refused by the setting's type;
@@ -240,7 +248,9 @@ used.
 
 - **R40.** `read-from-minibuffer` MUST open a prompt whose answer goes back to the request:
   `(ok TEXT)` when accepted, `(error "quit" "Quit")` when the prompt closes any other way
-  (checked after every command). Its candidates keep their given order (`keep_order`).
+  (checked after every command). Its candidates keep their given order (`keep_order`),
+  after the picks of its category's list, else of its history (`history:NAME`), when it
+  has candidates and names one (R102); a file or directory read is a file prompt (R105).
   When the invoke that asked ends first, the prompt MUST be closed and no reply sent.
   `reload-init` withdraws an open Lisp prompt.
 - **R41.** A Lisp prompt inside a `pure` command MUST be refused with `effect-denied`; one
@@ -523,6 +533,46 @@ used.
   a guarded package or remote control neither reorders what the owner's `M-x` offers first
   nor learns from the order which commands, buffers or files the owner uses most.
 
+### Recency (decision 0200)
+
+- **R102.** A prompt that names no list (`sorted_by_use`) MUST have one by default: a file
+  prompt that lists a directory (category `file` with a completion source) `file`;
+  otherwise, for a prompt that does not keep its order, has no other completion source,
+  is not dynamic and is not owner-only, its category's (`commands`, `themes`,
+  `workspaces`, `bookmarks`, else the category's name: `variable`, `package`, `face`,
+  `unicode-name`), or with no category its history's (`history:NAME`). Buffer, project,
+  picker, URL and kill-ring prompts have none by category: the first two list the most
+  recently used first already, the others keep their own ranking or order. A prompt with
+  neither (yes/no, transient choices, a page's question) has none.
+- **R103.** A secret prompt MUST have no list, whatever it names: its answer is never a
+  pick, and nothing orders it. An owner-only question MUST NOT get a list by default
+  (R102), so the answer the owner gave last is never first by habit (`always` at a page's
+  permission question); a file prompt's is the exception, since `RET` with nothing typed
+  takes the input there (R14) and the order never answers by itself. Another principal's
+  prompt has none (R100).
+- **R104.** `completions-sort` MUST say what the place of R13 is: `historical` (the
+  default), the candidate's place among the picks of the prompt's list; `alphabetical`,
+  its place in alphabetical order (folded) for a prompt that does not keep its order, and
+  none for one that does; `nil` (`#f` is taken as `nil`), none. Another value MUST be
+  refused by the setting's type. Picks are recorded whatever it says. The project file
+  picker's picks follow it too (`historical` only).
+- **R105.** A file prompt that lists a directory MUST order the directory's entries by the
+  list `file`: the entries whose absolute path was picked at a file prompt or opened
+  (`note_file_opened`, the recent files) most recently first, then the directory's order;
+  an entry not in that directory never moves. A remote directory is not ordered. `RET`
+  with no pattern still takes the input (R14), entering a directory and `DEL` behave as
+  before (R20, R24), and a pick is kept as its absolute path without a final `/`. A file
+  prompt listing paths whole (recent files) keeps its order unless it names a list, and is
+  then ordered by each path made absolute.
+- **R106.** A prompt that completes paths (`PathCompletion`) MUST have the category `file`
+  (`Category::Files` with the source's directory) unless it says another, so that every
+  file prompt (find-file, write-file, a page's upload and folder questions, a download's
+  "save to", `trust-directory`, `approve-library`, the undo history's purge, `pdf-save-as`,
+  embark's rename, dired's create-directory, copy and rename, magit's diff of two files) is
+  annotated (R50) and ordered (R105) as find-file's. An upload question MUST NOT preview:
+  it is the page's window, and nothing of the listing, its annotations or its order goes
+  to the page; only the path the owner accepts does (web/browser R110, R152).
+
 ### Hardening, tenth pass (2026-11-24)
 
 - **R101.** A prompt's candidates exported (`embark-export`) or collected from a prompt
@@ -639,7 +689,7 @@ the socket (`tests/integration/tests/remote_control.rs`).
 | R4 | `core/tests/minibuffer.rs::closing_a_prompt_restores_the_buffer_and_the_evil_state`, `core/tests/minibuffer.rs::a_command_chosen_from_insert_state_joins_the_visit_to_insert_state` |
 | R5 | `core/tests/minibuffer.rs::a_prompt_can_name_the_command_that_receives_the_answer`, `core/tests/minibuffer.rs::a_prompt_closure_can_fail_edit_or_open_the_next_prompt` |
 | R11 | `core/src/minibuffer.rs::tests::components_match_in_any_order_ignoring_case`, `core/src/minibuffer.rs::tests::components_match_as_word_prefixes_and_initialisms`, `core/src/matching.rs::tests::flex_matches_characters_in_order_anywhere`, `core/src/minibuffer.rs::tests::matching_handles_non_ascii_text` |
-| R12, R13 | `core/src/matching.rs::tests::ties_go_to_the_candidate_with_fewer_characters_not_bytes`, `core/src/minibuffer.rs::tests::exact_matches_rank_first_then_prefixes_then_the_rest_by_score`, `core/src/matching.rs::tests::exact_prefix_and_orderless_matches_rank_above_flex_ones`, `core/src/matching.rs::tests::runs_and_word_starts_score_higher_and_gaps_cost`, `core/src/matching.rs::tests::shorter_candidates_win_ties`, `core/src/matching.rs::tests::use_comes_after_the_tier_and_before_the_score`, `core/src/matching.rs::tests::a_list_in_source_order_keeps_it_within_a_tier`, `core/tests/minibuffer.rs::typing_filters_and_ranks_the_candidates`, `core/tests/minibuffer.rs::non_ascii_input_filters_and_is_returned_intact` |
+| R12, R13 | `core/src/matching.rs::tests::ties_go_to_the_candidate_with_fewer_characters_not_bytes`, `core/src/minibuffer.rs::tests::exact_matches_rank_first_then_prefixes_then_the_rest_by_score`, `core/src/matching.rs::tests::exact_prefix_and_orderless_matches_rank_above_flex_ones`, `core/src/matching.rs::tests::runs_and_word_starts_score_higher_and_gaps_cost`, `core/src/matching.rs::tests::shorter_candidates_win_ties`, `core/src/matching.rs::tests::use_comes_after_the_tier_and_before_the_score`, `core/src/matching.rs::tests::a_list_in_source_order_keeps_it_within_a_tier`, `core/src/matching.rs::tests::a_list_in_source_order_puts_its_picks_first_then_keeps_its_order`, `core/tests/minibuffer.rs::typing_filters_and_ranks_the_candidates`, `core/tests/minibuffer.rs::non_ascii_input_filters_and_is_returned_intact` |
 | R14, R15 | `core/src/minibuffer.rs::tests::selection_wraps_and_includes_the_input_only_when_any_input_is_acceptable`, `core/tests/minibuffer.rs::selection_moves_with_the_emacs_keys_and_wraps`, `core/tests/minibuffer.rs::j_and_k_move_the_selection_in_evil_normal_state` |
 | R20, R21 | `core/tests/minibuffer.rs::m_ret_with_a_required_match_takes_a_candidates_full_form`, `core/tests/minibuffer.rs::m_ret_takes_the_input_whatever_is_selected` |
 | R20 | `core/tests/minibuffer.rs::a_required_match_rejects_input_that_matches_nothing`, `core/tests/minibuffer.rs::a_prompt_without_candidates_reads_any_string`, `core/tests/evil_ex.rs::rret_runs_what_is_typed_not_the_first_completion` |
@@ -649,7 +699,12 @@ the socket (`tests/integration/tests/remote_control.rs`).
 | R25 | `core/tests/minibuffer.rs::the_minibuffer_commands_fail_outside_a_prompt` |
 | R30, R43 | `core/tests/special_and_yank.rs::a_secret_read_keeps_no_history`, `core/tests/minibuffer.rs::savehist_mode_keeps_the_histories_across_runs` |
 | R31 | `core/tests/minibuffer.rs::the_ends_of_a_history_say_so_and_change_nothing` |
-| R32 | `core/tests/picks.rs::a_prompt_that_opts_in_offers_its_picks_first`, `core/tests/picks.rs::m_x_offers_the_commands_run_last_first`, `core/src/picks.rs::tests::the_recent_come_first_then_the_frequent`, `core/src/picks.rs::tests::counts_age_and_old_picks_are_forgotten`, `core/src/picks.rs::tests::a_list_keeps_at_most_its_share` |
+| R32 | `core/tests/picks.rs::a_prompt_that_opts_in_offers_its_picks_first`, `core/tests/picks.rs::m_x_offers_the_commands_run_last_first`, `core/src/picks.rs::tests::the_most_recent_come_first_however_often_the_others_were_picked`, `core/src/picks.rs::tests::old_picks_are_forgotten`, `core/src/picks.rs::tests::a_list_keeps_at_most_its_share` |
+| R102 | `core/tests/picks.rs::prompts_are_ordered_by_their_categorys_or_historys_picks_by_default` |
+| R103 | `core/tests/picks.rs::owner_only_questions_and_secrets_are_not_ordered_or_remembered` |
+| R104 | `core/tests/picks.rs::completions_sort_says_how_lists_are_sorted` |
+| R105 | `core/tests/picks.rs::a_file_prompt_offers_the_files_opened_in_its_directory_first`, `core/tests/web_ask.rs::an_upload_prompt_completes_files_as_find_file_does` |
+| R106 | `core/tests/picks.rs::a_prompt_that_completes_paths_is_a_file_prompt`, `core/tests/web_ask.rs::an_upload_prompt_completes_files_as_find_file_does`, `core/tests/picker_actions.rs::a_file_is_deleted_after_a_yes_and_renamed_with_its_buffer` |
 | R33 | `core/src/list_rows.rs::tests::limits_parse_and_give_rows` |
 | R34 | `core/tests/pickers.rs::typing_kills_the_running_search_and_starts_the_next_after_the_debounce`, `core/tests/pickers.rs::only_the_best_candidates_are_handed_to_the_minibuffer`, `core/tests/pickers.rs::a_slow_rg_does_not_hold_up_the_editor` |
 | R35 | `core/tests/pickers.rs::moving_through_matches_previews_them_and_leaving_restores_what_was_shown`, `core/tests/pickers.rs::a_preview_leaves_no_window_configuration_behind`, `core/tests/pickers.rs::a_match_in_a_file_too_large_to_preview_is_still_opened`, `core/tests/picker_actions.rs::the_file_finder_previews_the_selected_file_and_leaving_puts_it_back` |
@@ -747,7 +802,7 @@ These tests check a rule of this file but carry no `spec: input/minibuffer#Rn` c
 - `core/src/list_rows.rs`: `limits_parse_and_give_rows` (R33).
 - `core/src/matching.rs`: `flex_matches_characters_in_order_anywhere` (R11), `exact_prefix_and_orderless_matches_rank_above_flex_ones` (R12, R13), `runs_and_word_starts_score_higher_and_gaps_cost` (R12, R13), `shorter_candidates_win_ties` (R12, R13), `use_comes_after_the_tier_and_before_the_score` (R12, R13), `a_list_in_source_order_keeps_it_within_a_tier` (R12, R13).
 - `core/src/minibuffer.rs`: `components_match_in_any_order_ignoring_case` (R11), `components_match_as_word_prefixes_and_initialisms` (R11), `matching_handles_non_ascii_text` (R11), `exact_matches_rank_first_then_prefixes_then_the_rest_by_score` (R12, R13), `selection_wraps_and_includes_the_input_only_when_any_input_is_acceptable` (R14, R15).
-- `core/src/picks.rs`: `the_recent_come_first_then_the_frequent` (R32), `counts_age_and_old_picks_are_forgotten` (R32), `a_list_keeps_at_most_its_share` (R32), `the_file_reads_back_what_was_written` ((picks file)).
+- `core/src/picks.rs`: `the_most_recent_come_first_however_often_the_others_were_picked` (R32), `old_picks_are_forgotten` (R32), `a_list_keeps_at_most_its_share` (R32), `the_file_reads_back_what_was_written` ((picks file)).
 - `core/tests/evil_ex.rs`: `rret_runs_what_is_typed_not_the_first_completion` (R20).
 - the distribution's tests/key_table.rs: the distribution's del_in_a_file_prompt_goes_up_a_directory (R24), the distribution's del_elsewhere_deletes_a_character_and_m_del_a_word (R24).
 - `core/tests/minibuffer.rs`: `a_prompt_inside_a_prompt_is_rejected_with_a_message` (R1), `the_minibuffer_is_a_text_node_that_a_prompt_makes_current` (R2), `the_minibuffer_layers_are_on_only_while_it_prompts` (R2), `with_evil_the_prompt_starts_in_insert_state_and_escape_aborts_from_normal_state` (R2), `minibuffer_edits_are_logged_but_never_in_the_buffers_undo_history` (R3), `an_edit_below_an_open_prompt_joins_the_buffers_history` (R3), `evil_u_after_a_prompt_undoes_the_buffer_not_the_prompt` (R3), `closing_a_prompt_restores_the_buffer_and_the_evil_state` (R4), `a_command_chosen_from_insert_state_joins_the_visit_to_insert_state` (R4), `a_prompt_can_name_the_command_that_receives_the_answer` (R5), `a_prompt_closure_can_fail_edit_or_open_the_next_prompt` (R5), `typing_filters_and_ranks_the_candidates` (R12, R13), `non_ascii_input_filters_and_is_returned_intact` (R12, R13), `selection_moves_with_the_emacs_keys_and_wraps` (R14, R15), `j_and_k_move_the_selection_in_evil_normal_state` (R14, R15), `a_required_match_rejects_input_that_matches_nothing` (R20), `a_prompt_without_candidates_reads_any_string` (R20), `escape_and_c_g_abort_without_evil` (R22), `tab_completes_the_input_to_the_selected_candidate` (R23), `the_minibuffer_commands_fail_outside_a_prompt` (R25), edom-marginalia's m_x_lists_every_command_with_its_effect_and_keys_and_runs_the_chosen_one (R70), `m_x_passes_its_prefix_argument_on` (R70), `a_lisp_command_chosen_with_m_x_is_handed_back_as_a_remote_invocation` (R70).

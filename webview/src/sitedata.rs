@@ -432,7 +432,7 @@ impl SiteData {
                 // as soon as edom has gone): let it finish writing first.
                 settle(&self.live, SETTLE_QUIET, SETTLE_MOST).map_err(|e| e.to_string())?;
                 let sealed = self
-                    .seal_dir(vault, &self.live, false)
+                    .seal_dir(vault, &self.live, false, &mut || {})
                     .map_err(|e| e.to_string())?;
                 opened.recovered = true;
                 opened.files = sealed.files;
@@ -529,6 +529,18 @@ impl SiteData {
         quiet: Duration,
         most: Duration,
     ) -> Result<Sealed, String> {
+        self.seal_watched(vault, quiet, most, &mut || {})
+    }
+
+    /// [`SiteData::seal_within`], calling `during` at each attempt while the files are
+    /// read, between the listings before and after: a test's WebKit that writes then.
+    fn seal_watched(
+        &self,
+        vault: &Vault,
+        quiet: Duration,
+        most: Duration,
+        during: &mut dyn FnMut(),
+    ) -> Result<Sealed, String> {
         let is_dir = fs::symlink_metadata(&self.live).is_ok_and(|meta| meta.is_dir());
         if !is_dir {
             // Nothing of WebKit's (a link or a file is not followed, only removed).
@@ -539,7 +551,7 @@ impl SiteData {
         let started = Instant::now();
         let settled = settle(&self.live, quiet, most).map_err(|e| e.to_string())?;
         let mut sealed = self
-            .seal_dir(vault, &self.live, true)
+            .seal_dir(vault, &self.live, true, during)
             .map_err(|e| e.to_string())?;
         sealed.settled = settled;
         sealed.elapsed = started.elapsed();
@@ -697,12 +709,14 @@ impl SiteData {
     /// files are listed before and after; if they changed meanwhile (WebKit still writing)
     /// it is done again, a few times at most. With `steady`, a copy that changed at every
     /// attempt is refused and the archive left as it was; without (a start's re-seal of
-    /// a live directory it goes on using), it is written and marked unsteady.
+    /// a live directory it goes on using), it is written and marked unsteady. `during` is
+    /// called at each attempt between the two listings ([`SiteData::seal_watched`]).
     fn seal_dir(
         &self,
         vault: &Vault,
         source: &Path,
         steady: bool,
+        during: &mut dyn FnMut(),
     ) -> Result<Sealed, SiteDataError> {
         let started = Instant::now();
         private_dir(&self.dir).map_err(|e| io_error(&self.dir, e))?;
@@ -721,6 +735,7 @@ impl SiteData {
             }
             let before = listing(source)?;
             let written = self.write_archive(vault, generation, source, &temp);
+            during();
             let mut sealed = match written {
                 Ok(sealed) => sealed,
                 Err(why) => {
@@ -792,7 +807,7 @@ impl SiteData {
             let _ = remove_all(&staging);
             return Err(format!("{}: {why}", backup.display()));
         }
-        let sealed = self.seal_dir(vault, &staging, false);
+        let sealed = self.seal_dir(vault, &staging, false, &mut || {});
         let _ = remove_all(&staging);
         let mut sealed = sealed.map_err(|e| e.to_string())?;
         self.retire_live()?;
@@ -2000,12 +2015,20 @@ mod tests {
         let wal = site
             .live()
             .join("Origins/abc/abc/LocalStorage/localstorage.sqlite3-wal");
-        let (stop, handle) = writer(wal.clone(), b"the last write");
-        let refused = site.seal_within(
+        // WebKit writes while every attempt reads the files: at each, between the listings
+        // before and after (a writer thread on a timer could miss that moment on a slow
+        // machine, and the copy would be steady).
+        let mut written = 0;
+        let refused = site.seal_watched(
             &vault,
             Duration::from_millis(100),
             Duration::from_millis(400),
+            &mut || {
+                written += 1;
+                fs::write(&wal, "x".repeat(written)).unwrap();
+            },
         );
+        assert_eq!(written, SEAL_ATTEMPTS, "every attempt read changing files");
         let why = refused.expect_err("no steady copy");
         assert!(why.contains("kept as they are for the next start"), "{why}");
         assert_eq!(
@@ -2015,8 +2038,7 @@ mod tests {
         );
         assert!(site.live().is_dir() && site.marker().is_file());
         assert!(site.backups().is_empty(), "nothing was replaced");
-        stop.store(true, std::sync::atomic::Ordering::SeqCst);
-        handle.join().unwrap();
+        fs::write(&wal, b"the last write").unwrap();
 
         let opened = site.open(&vault).unwrap();
         assert!(opened.recovered, "{opened:?}");

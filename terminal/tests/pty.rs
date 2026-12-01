@@ -148,12 +148,16 @@ fn the_foreground_program_is_named_by_the_kernel() {
     let _ = pty.wait();
 
     // A shell with job control puts a job in the foreground. A program whose file is
-    // called `claude` (a copy of sleep, signed again so that it may run) is `claude`.
+    // called `claude` is `claude`: a copy of this test program (signed again so that it
+    // may run), which runs `foreground_sleeper`. Not a copy of /bin/sleep: a system
+    // program signed again need not run (on CI's macOS 15 it did not, and the shell went on
+    // to the second `cat`), where one built here does. `/bin/cat` by its path: the `cat` found on PATH may be a multi-call program
+    // (Nix's coreutils, as in the dev shell), whose file and kernel name are `coreutils`.
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("foreground");
     std::fs::create_dir_all(&dir).expect("a directory");
     let link = dir.join("claude");
     let _ = std::fs::remove_file(&link);
-    std::fs::copy("/bin/sleep", &link).expect("a copy");
+    std::fs::copy(std::env::current_exe().expect("this program"), &link).expect("a copy");
     let signed = Command::new("/usr/bin/codesign")
         .args(["-f", "-s", "-"])
         .arg(&link)
@@ -163,8 +167,15 @@ fn the_foreground_program_is_named_by_the_kernel() {
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
-        .arg(r#"set -m; cat; "$0" 5; cat"#)
-        .arg(&link);
+        .arg(r#"set -m; /bin/cat; "$0" "$@"; /bin/cat"#)
+        .arg(&link)
+        .arg("--exact")
+        .arg(edom_test_support::test_name(
+            module_path!(),
+            "foreground_sleeper",
+        ))
+        .args(["--ignored", "--test-threads=1"])
+        .env("EDOM_TEST_FOREGROUND_SLEEP", "5");
     let mut pty = start(command);
     let found = foreground_becomes(&pty, "cat").expect("cat in the foreground");
     assert_ne!(found.pid, pty.id(), "cat is a job of its own");
@@ -195,4 +206,17 @@ fn the_foreground_program_is_named_by_the_kernel() {
     assert!(!found.is("claude"), "{found:?}");
     pty.kill().expect("a kill");
     let _ = pty.wait();
+}
+
+/// The program `the_foreground_program_is_named_by_the_kernel` runs as `claude`: it sleeps
+/// for `EDOM_TEST_FOREGROUND_SLEEP` seconds. Does nothing when run any other way.
+#[test]
+#[ignore = "run by the_foreground_program_is_named_by_the_kernel"]
+fn foreground_sleeper() {
+    if let Some(secs) = std::env::var("EDOM_TEST_FOREGROUND_SLEEP")
+        .ok()
+        .and_then(|s| s.parse().ok())
+    {
+        std::thread::sleep(Duration::from_secs(secs));
+    }
 }

@@ -300,6 +300,12 @@ impl CompletionSource for PathCompletion {
         // A host (`devbox:`) is entered as a directory is.
         candidate.ends_with('/') || candidate.ends_with(':')
     }
+
+    fn category(&self) -> Option<Category> {
+        Some(Category::Files {
+            dir: self.dir.clone(),
+        })
+    }
 }
 
 /// The entries of `dir`, at most `max` of them, as completion candidates, sorted, hidden

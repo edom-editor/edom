@@ -1370,9 +1370,11 @@ impl App<'_> {
         };
         if ready && self.system_quit {
             // AppKit ends the process once it has the answer, without the loop returning:
-            // the after-loop steps run first (R106). The loop is told to stop as well, in
+            // the after-loop steps run first (R106), and the windows are closed before them
+            // (R125), since `exiting` will not run. The loop is told to stop as well, in
             // case the answer is never taken.
             self.system_quit = false;
+            self.close_windows();
             after_loop(self);
             crate::flush_log();
             #[cfg(target_os = "macos")]

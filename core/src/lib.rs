@@ -200,6 +200,9 @@ pub use edom_protocol::{
 };
 /// Syntax highlighting: languages, faces, trees ([`Editor::set_buffer_language`]).
 pub use edom_syntax;
+/// Mark the descriptors this process inherited close-on-exec (a runtime's spawn).
+#[cfg(unix)]
+pub use edom_terminal::close_inherited_on_exec;
 /// The real user id of this process (the init file's and helia's sockets' owner check).
 pub use edom_terminal::current_uid;
 /// The daemon of terminal sessions (TERM-0026): its directory, its client, its server.
@@ -266,10 +269,10 @@ pub use list_rows::{RowLimit, DEFAULT_LIST_ROWS, MIN_LIST_ROWS};
 pub use major_mode::{MajorMode, MajorModeInfo};
 pub use messages::{MESSAGES_BUFFER, MESSAGE_LOG_MAX};
 pub use minibuffer::{
-    AfterPrompt, AnnotationRequest, Candidate, Category, CompletionSource, Minibuffer, Progress,
-    Prompt, PromptAction, PromptFn, BAD_INPUT, MINIBUFFER_ACTIVE, MINIBUFFER_EMACS_LAYER,
-    MINIBUFFER_LAYER, MINIBUFFER_NAME, MINIBUFFER_NORMAL_LAYER, MINIBUFFER_PRECEDENCE,
-    NO_MINIBUFFER,
+    AfterPrompt, AnnotationRequest, Candidate, Category, CompletionSource, CompletionsSort,
+    Minibuffer, Progress, Prompt, PromptAction, PromptFn, BAD_INPUT, COMPLETIONS_SORT,
+    MINIBUFFER_ACTIVE, MINIBUFFER_EMACS_LAYER, MINIBUFFER_LAYER, MINIBUFFER_NAME,
+    MINIBUFFER_NORMAL_LAYER, MINIBUFFER_PRECEDENCE, NO_MINIBUFFER,
 };
 pub use mode::{Mode, ModeInfo};
 pub use mode_line::{

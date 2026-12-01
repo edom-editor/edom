@@ -184,6 +184,8 @@ fn the_program_is_confined_by_seatbelt_and_inherits_nothing() {
     if skip_without_sandbox() {
         return;
     }
+    // The program it tries to run is there: refused, not missing.
+    assert!(Path::new("/bin/echo").is_file());
     let tmp = TempDir::new("runtimes-probe");
     let outside = tmp.path().join("outside");
     std::fs::create_dir_all(&outside).unwrap();

@@ -176,7 +176,9 @@ None of this part's own. `terminal-run` uses the terminals' shell and start size
   group whose id is the program's process id when that cannot be read.
 - **R13.** `PtyHandle::foreground()` is the names of the leader of the terminal's foreground
   process group: the kernel's name for it, then its executable's file name when that differs;
-  empty when it cannot be told.
+  empty when it cannot be told. Neither is the name it was called by (`argv[0]`, which a
+  link or `exec -a` sets): a multi-call program such as Nix's coreutils, called as `sleep`
+  or `cat`, is named `coreutils`.
 
 ### Killing and ending
 

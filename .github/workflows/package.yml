@@ -1,0 +1,68 @@
+# A package repository's checks, or the distribution's, called by each repository's
+# .github/workflows/ci.yml (`uses: edom-editor/edom/.github/workflows/package.yml@main`) and
+# by edom's packages.yml (decision 0201). The repository is checked out with edom beside it
+# (`nix develop ../edom` and its justfile's `../edom` work as on the owner's machine), edom's
+# crates are patched to that checkout (scripts/dist.sh DIR patch), as `just app` builds the
+# distribution, and its Lisp is compiled there. Then `run` runs in edom's dev shell.
+name: package
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: The repository checked, OWNER/NAME (default the calling one)
+        type: string
+        default: ""
+      edom-ref:
+        description: The edom commit or branch the repository is checked against
+        type: string
+        default: main
+      run:
+        description: What runs in the repository, in edom's dev shell
+        type: string
+        default: just check
+      save-cargo:
+        description: Save the compiled dependencies on main (edom's matrix saves none)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+# Every action is pinned by commit; the tag it was is in the comment.
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          path: package
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: edom-editor/edom
+          ref: ${{ inputs.edom-ref }}
+          path: edom
+      - uses: ./edom/.github/actions/nix
+        with:
+          edom: edom
+      - name: edom's crates from the checkout beside, and its Lisp compiled
+        working-directory: edom
+        run: |
+          nix develop -c scripts/dist.sh ../package patch
+          nix develop -c just fetch-elisp build-lisp
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: package -> target
+          save-if: ${{ inputs.save-cargo && github.ref == 'refs/heads/main' }}
+          cache-on-failure: "true"
+      - name: ${{ inputs.run }}
+        working-directory: package
+        env:
+          RUN: ${{ inputs.run }}
+        run: nix develop ../edom -c bash -euo pipefail -c "$RUN"

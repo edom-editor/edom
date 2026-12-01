@@ -710,7 +710,8 @@ No commands, settings or hooks of its own.
   other process's information. FILE is the copy R123 makes, in a directory the profile
   does not let it write. Its environment MUST be cleared to SEC-0092's list and its own
   `TMPDIR` (no `EDOM_ROOT`, nothing of edom's); its standard input is one end of a socket
-  pair, its output and error go to the log, and it MUST inherit no other descriptor. Each
+  pair, its output and error go to the log, and it MUST inherit no other descriptor, not
+  even one the editor itself inherited open from what started it. Each
   manifest argument is one `argv` entry after the core's: nothing is read by a shell.
 - **R90** *Powers through the core.* Every power of a program package MUST be used through
   the core's choke points (`process-start`, `file`, `net`, keys, calls, hooks), decided

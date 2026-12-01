@@ -905,7 +905,9 @@ panics). No earlier pass asked which failures are said only there.
 ### Thirteenth pass (2026-11-30): windows go before the process does
 
 - **R125.** *A quit closes its windows.* The `exiting` handler MUST hide and close every
-  window while AppKit's loop still runs, before the after-loop steps (R83) and the exit. A
+  window while AppKit's loop still runs, before the after-loop steps (R83) and the exit;
+  a quit macOS asks for (R106: the menu's Quit, the Dock, a log out), where AppKit ends the
+  process without `exiting` running, MUST close them before its after-loop steps too. A
   window manager learns a window went from its close; one still open when the process
   exits is missed. (Bug class: after `restart-edom` or a quit, AeroSpace kept the quit
   edom's windows as tiles, so the next edom shared its workspaces with dead windows and

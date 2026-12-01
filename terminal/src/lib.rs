@@ -45,10 +45,12 @@ pub use session::{
     PUBLISH_INTERVAL, READ_CHUNK, RESYNC_INTERVAL, RESYNC_QUIET,
 };
 pub use snapshot::{is_wide as is_wide_char, GridSnapshot, Palette, Rgb};
+#[cfg(unix)]
+pub use sys::{
+    close_inherited_on_exec, detach_from_terminal, on_quit_signals, peer_pid, peer_uid, QuitSignal,
+};
 #[doc(hidden)]
 pub use sys::{declared_session_sizes, declared_sizes};
-#[cfg(unix)]
-pub use sys::{detach_from_terminal, on_quit_signals, peer_pid, peer_uid, QuitSignal};
 pub use sys::{
     encode_focus, encode_paste, library_version, login_shell, type_layouts_json, Frame, FrameRow,
     KeyCode, KeyEncoder, KeyInput, RowId, Terminal,

@@ -1815,6 +1815,9 @@ ADR-style log. One entry per non-obvious choice: context, decision, alternatives
   spelling suggestions (likeliest first), helia's visibility levels, line search, imenu,
   xref, diagnostics and grep (in the worker), the URL prompt. Everything else (yes/no
   questions, grants, permissions, Lisp's prompts) is ranked by score with no memory.
+  **Changed by 0200:** the order is by recency alone, every prompt has a list by its
+  category or history unless it keeps its order, file prompts put the files picked and
+  opened in their directory first, and `completions-sort` says which.
   The input method's translations are not reordered: the first is what typing on commits
   and the digits are positions the owner learns.
 - **Persisted** in `picks` beside the session file (`~/Library/Application
@@ -7024,3 +7027,133 @@ ADR-style log. One entry per non-obvious choice: context, decision, alternatives
   (two edoms in one bundle, the pinned Rust and the checkout's Lisp, and a protocol
   mismatch whenever they differ); naming the owner's layout only through `EDOM_DIST` in
   his environment (changes his workflow).
+
+## 0200 Lists sort by what was picked most recently, by default: `completions-sort`, and every path prompt is a file prompt
+
+- **Date:** 2026-11-30
+- **Context:** the owner wants file pickers, buffer switching, command lists and queries to
+  offer what he used most recently first, by default, as vertico does with
+  `vertico-sort-function` set to its history sorting fed by savehist and recentf. edom
+  had the means (decision 0049's picks) but most prompts did not opt in (`sorted_by_use`),
+  the order was prescient's (the five most recent, then by frequency), and file prompts kept
+  the directory's order. A page's upload prompt completed paths but had no category, so
+  marginalia did not annotate it; several other path prompts had none either.
+- **Decision:**
+  - **The setting `completions-sort`**, as Emacs 29/30 names it (edom's minibuffer is
+    vertico's, but the setting edom can name after Emacs itself is the built-in one; its
+    `historical` is Emacs 30's): `historical` (the default), `alphabetical`, or `nil`
+    (`#f`). `historical` puts the candidates picked from the prompt's list first, most
+    recent first, then the list's own order or the best match; `alphabetical` sorts a
+    list that does not keep its order alphabetically; `nil` uses nothing picked. Picks
+    are recorded whatever it says, so turning it back on loses nothing. The project file
+    picker follows it.
+  - **Recency alone.** A list's order is its picks by recency; at most 200 kept, the most
+    recent. The count is still written in the picks file (its format is unchanged) and
+    orders nothing.
+  - **Every prompt has a list unless its order means something** (minibuffer R102): the
+    one it names; else a file prompt listing a directory has `file`; else, for a prompt
+    that does not keep its order, its category's (`commands`, `themes`, `workspaces`,
+    `bookmarks`, `variable`, `package`, `face`, `unicode-name`), else its history's
+    (`history:NAME`). So `M-x` and describe-command, describe-variable, describe-face,
+    insert-char, themes, workspaces, bookmarks and every Lisp prompt with a history or a
+    category sort by recency. Buffer switchers and project lists already list the most
+    recently used first (Emacs's buffer list order), and keep it. Pickers of lines,
+    matches and places, the URL prompt and the kill ring keep their own ranking.
+  - **`keep_order()` is "my order matters"**: such a prompt is not given a list by its
+    category or history; a list it names goes first, then its order (tier, recency, order:
+    `Order::Source` now sorts by recency after the tier when there is a list). The callers
+    are choices (transient, y/n), logs, headings, the kill ring and lists already most
+    recent first. The control Lisp's `completing-read` keeps its order (R40) after the
+    picks of its category or history, as vertico sorts completing-read.
+  - **File prompts** (R105): the list `file` holds every file picked at a file prompt and
+    every file opened (recentf's), as absolute paths; a prompt listing a directory puts the
+    entries of that directory found in it first, most recent first, then the directory's
+    order. Nothing else changes: `RET` with nothing typed takes the input, entering a
+    directory and `DEL` work as before. A remote directory is not ordered.
+  - **Never ordered:** a secret prompt (no list whatever it names, R103); an owner-only
+    question other than a file prompt, so that `always` at a page's permission question is
+    never first by habit; another principal's prompt (R100). A page never sees a prompt's
+    list or its order: its upload question answers only the accepted path.
+  - **Every path completion is a file prompt** (R106): `CompletionSource::category`, which
+    `PathCompletion` answers with `Category::Files`, gives a prompt that names no category
+    the source's. So the upload and folder questions, a download's "save to",
+    `trust-directory`, `approve-library`, the undo history's purge, `pdf-save-as`, and
+    dired's create-directory, copy and rename are annotated by marginalia (size, modes,
+    age) and ordered as find-file's. Embark's rename now completes paths; "Move buffer to
+    workspace" has the `workspace` category; edom-bookmark's `bookmark-set` the
+    `bookmark` category; edom-magit's diff of two files completes paths. The upload
+    question has no preview: it would show files in the page's window.
+- **Alternatives:** `vertico-sort-function` (a function-valued setting: edom's settings are
+  typed values, and vertico is not loaded; `completions-sort`'s names fit); keeping
+  prescient's frequency after the five most recent (the owner asked for most recent first,
+  and one rule is easier to predict); feeding file prompts from the recent-files list alone
+  (it has no times to merge with the answers of prompts that open nothing, such as an
+  upload); ordering every prompt with a history, kept order or not (a log or a list of
+  choices would move); a separate `fixed_order()` builder (`keep_order` already says it,
+  and its callers are exactly those lists).
+
+## 0201 CI with Nix: the dev shell's store as one cache entry, and the package repositories checked against edom's main
+
+- **Date:** 2026-11-30
+- **Context:** The first runs on GitHub (macos-15) installed Nix with
+  DeterminateSystems/nix-installer-action and cached the store with
+  DeterminateSystems/magic-nix-cache-action. Each of the three jobs built the dev shell
+  itself, so a cold run built libghostty-vt's Zig derivation three times (four minutes each,
+  in parallel); the dev shell step took five minutes. Magic Nix Cache uploads each store
+  path as an Actions cache entry of its own (over 800 after two runs), paths from
+  cache.nixos.org too, and only in the job's post step: the first run, cancelled, uploaded
+  nothing, so the second built libghostty-vt again. A warm run still took 1.5 minutes to
+  enter the dev shell after 45 seconds of installing Nix, and every job carried an error
+  annotation about FlakeHub, which the action now leads to (an account). Cargo's cache was
+  actions/cache of `~/.cargo` and `target` keyed on `flake.lock` and `Cargo.lock`; the
+  workspace's own artefacts in it are rebuilt anyway (a checkout's files are new). The
+  package repositories (decision 0182) and the distribution had no CI.
+- **Decision:**
+  - **The Nix store is one Actions cache entry per flake** (nix-community/cache-nix-action,
+    the whole `/nix`, keyed on `flake.nix`, `flake.lock` and `nix/`), with Nix installed
+    by nixbuild/nix-quick-install-action (single-user, seconds; the installer that action
+    is made for). A composite action, `.github/actions/nix`, does it for every job:
+    restore; when the entry is missing, build the dev shell and save the entry at once
+    (not at the job's end, so a failing check does not lose it); put the dev shell's cargo
+    and rustc on PATH. No restore by prefix: a flake change starts from an empty store, so
+    old paths never accumulate and no garbage collection is needed.
+  - **ci.yml's `nix` job warms the cache** (lookup only on a hit, so it takes seconds) and
+    builds cargo-deny's closure with the dev shell; `check`, `timing` and `dependencies`
+    need it and restore the entry. libghostty-vt is built once per flake change, not once
+    per job.
+  - **Cargo's cache is Swatinem/rust-cache**: one entry per toolchain and `Cargo.lock`
+    (`shared-key: edom`), the dependencies only (it drops the workspace's own artefacts),
+    saved by `check` on main, even when a test fails, and restored by `check` and `timing`
+    elsewhere. It needs `rustc` and `cargo` on PATH, which the composite action provides.
+  - **The package repositories and the distribution share one reusable workflow**,
+    `.github/workflows/package.yml` (`workflow_call`), which each repository's
+    `.github/workflows/ci.yml` calls at `@main` (push to main, pull requests, by hand). It
+    checks the repository out with edom's main beside it, uses the same composite action
+    (its own cache entry, per repository), writes `.cargo/config.toml` patching edom's
+    crates to that checkout (`scripts/dist.sh DIR patch`, the patches `just app` uses),
+    compiles edom's Lisp there, and runs `just check` in edom's dev shell; the distribution
+    runs `just fmt-check lint test` and `cargo build --bin edom`. A package is checked
+    against edom's main, as the app is built (decision 0199) and as the owner tests
+    locally, not against the edom commit its `Cargo.lock` pins: that commit's Lisp is not
+    compiled in Cargo's checkout, and its specs are not those `check-spec` reads.
+  - **edom's packages.yml runs that workflow over every package repository and the
+    distribution** after `ci` passes on a push to main (or by hand), against that commit:
+    an API change is seen breaking a package once it lands, as `just test-packages` shows it
+    locally. It is a workflow of its own, so it is not a required check and does not turn
+    `ci` red; four at a time, and it saves no Cargo cache (fourteen entries would crowd out
+    `ci`'s within the repository's 10 GB).
+  - The reusable workflow is named at `@main`, not by commit, unlike every action: the
+    repositories are checked against edom's main, so the workflow that does it follows main.
+- **Alternatives:** keeping Magic Nix Cache (works once its uploads finish, but a cache
+  entry per path, uploads lost with a cancelled job, rate limits, and FlakeHub's prompts);
+  Cachix, considered and set aside for now: one free public cache would let all fifteen
+  repositories share libghostty-vt's build, and keep it after an idle week, where the
+  Actions cache is per repository and evicts an entry unused for seven days, so a quiet
+  package repository builds libghostty-vt again (four minutes). It needs an account and
+  an organisation secret; revisit it if package CI is slow after that eviction (it would
+  go in `.github/actions/nix` beside the Actions entry, read-only without the secret); FlakeHub Cache (paid, an account); actions/cache of `/nix` by hand
+  (what cache-nix-action does, without its handling of the store database); keeping
+  actions/cache for Cargo (keeps the workspace's artefacts, which are rebuilt anyway, and
+  never refreshes an entry while `Cargo.lock` is unchanged); sccache (not wanted); each
+  package repository testing the edom commit its `Cargo.lock` pins (see above); a scheduled
+  run in each package repository instead of edom's matrix (finds a break a day late).

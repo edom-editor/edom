@@ -659,6 +659,11 @@ fn a_file_is_deleted_after_a_yes_and_renamed_with_its_buffer() {
     type_str(&mut ed, "lib");
     settle(&mut ed);
     assert_eq!(keys(&mut ed, "C-. r"), ran("embark-rename-file"));
+    // The new name is read as a file name: it completes and is annotated.
+    assert_eq!(
+        ed.minibuffer().unwrap().category().map(|c| c.name()),
+        Some("file")
+    );
     clear(&mut ed);
     type_str(&mut ed, "~/proj/src/core.rs");
     keys(&mut ed, "RET");
