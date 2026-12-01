@@ -17,6 +17,8 @@ Contributions, and critiques of the design and the interfaces, are welcome. I am
 to be a very active maintainer, though. Above all else, I am aiming to
 be a user of edom more than its steward.
 
+Proceed with caution. Everything beyond this was not written by a human.
+
 ## What it is
 
 edom keeps Emacs's model: everything is a buffer, every key runs a named command you can
@@ -57,13 +59,3 @@ bound it, as for any key in any buffer.
 ## What works today
 
 - **Editing**: evil's modal editing (states, operators, counts, text objects, `.`, marks,
-  ex commands, surround, commentary, align), or Emacs's keys (`M-x evil-mode`); an undo tree
-  saved with each file; which-key; Emacs's help (`C-h k`, `C-h f`, `C-h v`, `C-h m`) with
-  the file and line of every definition.
-- **Finding things**: a minibuffer with completion in the style of vertico, orderless and
-  marginalia; project files, ripgrep search with live results, lines, definitions, recent
-  files; embark-like actions and exports.
-- **Terminals** on [libghostty](https://ghostty.org)'s terminal state, drawn by edom.
-  Programs run in a small daemon, so they survive quitting edom; terminals on other
-  machines through ssh.
-- **Web pages** in the system web view (WKWebView), with edom's keys first, link hints, a
