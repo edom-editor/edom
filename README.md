@@ -56,6 +56,47 @@ Here is what the tree buys today. This command, from edom's default Lisp
 `C-h k ] ]` on the page names the command, its effect class and the file and line that
 bound it, as for any key in any buffer.
 
+## A look around
+
+Each clip is recorded headless from the app itself; the box at the bottom right shows the
+keys pressed.
+
+**Editing**: open a file, change a word with evil, repeat it, undo.
+
+![Editing](docs/images/demo/01-editing.gif)
+
+**Finding**: project files by fuzzy match, then live ripgrep.
+
+![Finding](docs/images/demo/02-finding.gif)
+
+**Help**: what a key does, its effect class and where it is defined.
+
+![Help](docs/images/demo/03-help.gif)
+
+**Terminals**: a terminal, a split, a second terminal, switching between them.
+
+![Terminals, part 1](docs/images/demo/04-terminals-1.gif)
+![Terminals, part 2](docs/images/demo/04-terminals-2.gif)
+
+**Browsing**: link hints, the next heading, and `C-h k` on a page's key; then a page's
+text field edited in an edom buffer with `C-g` and written back.
+
+![Browsing](docs/images/demo/05-browsing-1.gif)
+![Editing a form field in a buffer](docs/images/demo/05-browsing-2-form.gif)
+
+**Git**: magit's status, staging a hunk, the commit menu.
+
+![Git](docs/images/demo/06-git.gif)
+
+**Workspaces**: a new one, a file in it, and back.
+
+![Workspaces](docs/images/demo/07-workspaces.gif)
+
+**Lisp**: a command defined in `*scratch*`, bound to a key, used, and asked about.
+
+![Lisp, part 1](docs/images/demo/08-lisp-1.gif)
+![Lisp, part 2](docs/images/demo/08-lisp-2.gif)
+
 ## What works today
 
 - **Editing**: evil's modal editing (states, operators, counts, text objects, `.`, marks,
