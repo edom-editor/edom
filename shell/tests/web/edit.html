@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture edit</title></head>
+<body>
+<h1>Fields to edit</h1>
+<form>
+  <label for="notes">Notes</label>
+  <textarea id="notes" name="notes">line one
+line two</textarea>
+  <input id="pw" name="pw" type="password" value="hunter2">
+</form>
+<div id="rich" contenteditable="true" aria-label="rich">Rich text</div>
+<p id="events"></p>
+<p id="echo"></p>
+<script>
+  const notes = document.getElementById('notes');
+  const seen = [];
+  const show = () => {
+    document.getElementById('events').textContent =
+      'Notes now: ' + notes.value.replace(/\n/g, ' / ') + ' after ' + seen.join(' ');
+  };
+  notes.addEventListener('input', () => { seen.push('input'); show(); });
+  notes.addEventListener('change', () => { seen.push('change'); show(); });
+  const rich = document.getElementById('rich');
+  rich.addEventListener('input', () => {
+    document.getElementById('echo').textContent = 'Rich now: ' + rich.innerText;
+  });
+</script>
+</body>
+</html>

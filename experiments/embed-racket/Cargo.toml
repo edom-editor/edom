@@ -1,0 +1,11 @@
+# Standalone experiment; not a workspace member (the root Cargo.toml excludes experiments/).
+[package]
+name = "embed-racket"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[profile.release]
+debug = 1

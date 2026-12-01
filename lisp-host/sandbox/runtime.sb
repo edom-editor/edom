@@ -1,0 +1,77 @@
+;; The Seatbelt profile of a sandboxed Lisp runtime (SEC-0108): deny by default, and allow
+;; only what Racket CS needs to start and run edom's collections, plus one data directory and
+;; one temporary directory to write in.
+;;
+;; Applied by /usr/bin/sandbox-exec at exec (lisp-host/src/sandbox.rs). Paths arrive as
+;; parameters (-D NAME=VALUE), never spliced into the text, and are real paths: Seatbelt
+;; matches the path after links are resolved (/private/var, not /var).
+;;
+;;   RACKET    the racket executable, the one program this process may exec (itself)
+;;   DATA      the per-process data directory: read and write
+;;   TMP       the per-process temporary directory (TMPDIR): read and write
+;;   LIB_<n>   the Racket installation and the directories of the libraries it links:
+;;             read and map executable (lines generated after this text)
+;;   READ_<n>  read only: <root>/lisp and its compiled files, the assigned package
+;;             directories (generated after this text)
+;;
+;; The connection to the core is an inherited socket (fd 0, decision E10): no network rule
+;; is needed for it, so every network operation is denied, Unix-domain sockets included.
+
+(version 1)
+(deny default)
+
+;; Racket itself, and nothing else: no other program, and no fork (process-fork stays
+;; denied by the default).
+(allow process-exec (literal (param "RACKET")))
+
+;; Chez Scheme's code generator maps memory with MAP_JIT on Apple Silicon.
+(allow dynamic-code-generation)
+
+;; What libSystem, dyld and Chez ask at start: the machine, the kernel's version, memory
+;; and page sizes. Not kern.proc* or kern.procargs*, which would list other processes and
+;; their arguments and environments.
+(allow sysctl-read
+  (sysctl-name-prefix "hw.")
+  (sysctl-name-prefix "machdep.")
+  (sysctl-name "kern.osrelease")
+  (sysctl-name "kern.osversion")
+  (sysctl-name "kern.ostype")
+  (sysctl-name "kern.osproductversion")
+  (sysctl-name "kern.osvariant_status")
+  (sysctl-name "kern.version")
+  (sysctl-name "kern.hostname")
+  (sysctl-name "kern.boottime")
+  (sysctl-name "kern.argmax")
+  (sysctl-name "kern.maxfilesperproc")
+  (sysctl-name "kern.secure_kernel")
+  (sysctl-name "kern.usrstack64")
+  (sysctl-name "kern.bootargs")
+  (sysctl-name "vm.footprint_suspend")
+  (sysctl-name "vm.malloc_ranges"))
+
+;; Names and attributes of any file (realpath, the collection search, `file-exists?`), but
+;; not its contents or its directory's listing.
+(allow file-read-metadata)
+
+;; The system's libraries, the dyld cache and the time zones.
+(allow file-read* file-map-executable
+  (subpath "/System/Library")
+  (subpath "/System/Volumes/Preboot/Cryptexes/OS")
+  (subpath "/usr/lib"))
+(allow file-read*
+  (literal "/")
+  (subpath "/private/var/db/timezone")
+  (literal "/private/etc/localtime")
+  (literal "/dev/urandom")
+  (literal "/dev/random"))
+(allow file-read* file-write-data (literal "/dev/null"))
+
+;; The process's own directories.
+(allow file-read* file-write* (subpath (param "DATA")) (subpath (param "TMP")))
+
+;; Itself only. `(deny default)` does not cover asking about other processes: without the
+;; explicit denial, sysctl kern.procargs2 read the parent's arguments and environment (the
+;; escape suite found it), so it is denied here and allowed back for itself.
+(allow signal (target self))
+(deny process-info*)
+(allow process-info* (target self))

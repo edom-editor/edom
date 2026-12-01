@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture form</title>
+<style>
+  /* Where the tests click. */
+  #q { position: absolute; left: 40px; top: 120px; width: 300px; height: 30px; }
+  #echo { position: absolute; left: 40px; top: 200px; }
+</style>
+</head>
+<body>
+<h1>A form</h1>
+<form action="result.html" method="get">
+  <label for="q">Query</label>
+  <input id="q" name="q" type="text" placeholder="type here">
+  <input id="secret" name="secret" type="password" value="hunter2">
+  <button id="go" type="submit">Send</button>
+</form>
+<p id="echo"></p>
+<script>
+  const q = document.getElementById('q');
+  q.addEventListener('input', () => {
+    document.getElementById('echo').textContent = 'You typed: ' + q.value;
+  });
+  document.addEventListener('keydown', (event) => {
+    document.body.dataset.lastKey = event.key;
+  });
+</script>
+</body>
+</html>

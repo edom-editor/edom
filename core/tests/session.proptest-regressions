@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 1ce03a5ccf60012c693d8458b3ed7307f148da745fd900c86f24ed38fb7444bc # shrinks to steps = [Keys("s-L"), Split(true, 7), Split(false, 1), Split(true, 9)]
+cc 08c409b5ec7b437f9b9ae51c49f8efdcc1823b1165cdca704c90b9a89d0443d2 # shrinks to steps = [Split(false, 9), Split(true, 1), Split(false, 1), Keys("C-x ^")]
+cc c2a8b61ffb344814ab442a036e26aa25c8bc620ff84a8dcadba6a28db1be9fb1 # shrinks to steps = [Split(false, 3), Split(false, 7), Split(false, 4), Keys("s-h"), Split(true, 1), Split(false, 1), Keys("C-x ^")]
+cc 12c85f146af81d2f2d6937816a215399817f527ca49664bfc964b3feff9020ce # shrinks to steps = [Split(false, 4), Split(false, 1), Split(false, 8), Split(true, 1), Split(false, 1), Keys("C-x ^"), Split(false, 1)]

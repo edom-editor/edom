@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<title>edom test page</title>
+<style>
+  body { margin: 0; font-family: Helvetica, Arial, sans-serif; font-size: 15px; color: #222222; background: #f6f6f2; }
+  .page { padding: 20px; }
+  h1 { font-size: 28px; margin: 0 0 12px 0; color: #222233; }
+  p { margin: 0 0 14px 0; line-height: 1.45; }
+  a { color: #0a58ca; }
+  .row { display: flex; gap: 14px; margin-bottom: 16px; }
+  .card { flex: 1; padding: 12px 14px; border: 2px solid #8a94c8; background: #eceffd; }
+  .card.warm { border-color: #c89a6a; background: #fdf3e6; flex: 2; }
+  .card .title { font-weight: bold; margin-bottom: 6px; }
+  .tall { height: 900px; background: #dde8dd; padding: 10px; }
+  #end { background: #cc3333; color: #ffffff; padding: 8px; }
+  code { font-family: Menlo, monospace; background: #e8e8e8; }
+  .gone { display: none; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1 id="title">A static page</h1>
+  <p id="para">A paragraph with a <a id="link" href="https://example.org/">link to somewhere</a>,
+  an inline <b id="bold">bold span</b>, and enough text that it has to wrap onto a second line in
+  an 800 pixel wide viewport, so inline layout does real work.</p>
+  <div class="row">
+    <div class="card" id="card1"><div class="title">Flex item one</div>flex: 1, padding, border.</div>
+    <div class="card warm" id="card2"><div class="title">Flex item two</div>flex: 2 with a <code>code</code> span.</div>
+    <div class="card" id="card3"><div class="title">Flex item three</div>Same row.</div>
+  </div>
+  <p class="gone" id="hidden">This paragraph is not displayed.</p>
+  <div class="tall" id="tall">A tall block, so that the page is higher than the window and scrolls.</div>
+  <p id="end">The end of the page.</p>
+</div>
+</body>
+</html>

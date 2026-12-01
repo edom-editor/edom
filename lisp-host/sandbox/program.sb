@@ -1,0 +1,83 @@
+;; The Seatbelt profile of a package's program runtime (decision 0193): a package in another
+;; language, started by the core as the program its manifest names. Deny by default, and
+;; allow only what a program needs to start and run, plus one data directory and one
+;; temporary directory to write in. It is the profile of a sandboxed Lisp runtime
+;; (runtime.sb) less what Racket alone needs: no code generated at run time, and no
+;; installation but the interpreter's, when the program has a #! line.
+;;
+;; Applied by /usr/bin/sandbox-exec at exec (lisp-host/src/sandbox.rs). Paths arrive as
+;; parameters (-D NAME=VALUE), never spliced into the text, and are real paths.
+;;
+;;   PROGRAM   the program: the package's file, copied and checked against the digest the
+;;             owner trusted into a directory only the core writes. Read, map and exec.
+;;   INTERP    the interpreter its #! line names, when it has one (a line generated after
+;;             this text): read, map and exec.
+;;   DATA      the per-runtime data directory: read and write
+;;   TMP       the per-runtime temporary directory (TMPDIR): read and write
+;;   LIB_<n>   the directories of the libraries the program and its interpreter link, and
+;;             the interpreter's installation: read and map executable (generated)
+;;   READ_<n>  read only: the package's files, the same checked copy (generated)
+;;   ANC_<n>   each directory above those paths: names and attributes only (generated)
+;;
+;; The connection to the core is an inherited socket (fd 0, decision E10): every network
+;; operation is denied, Unix-domain sockets included. Every power of the package's manifest
+;; is used through the core (`file`, `net`, `process-start`), which decides each for the
+;; package; none opens anything here.
+
+(version 1)
+(deny default)
+
+;; The program, and nothing else (its interpreter is allowed below when it has one): no
+;; other program, and no fork (process-fork stays denied by the default).
+(allow process-exec (literal (param "PROGRAM")))
+(allow file-read* file-map-executable (literal (param "PROGRAM")))
+
+;; What libSystem and dyld ask at start: the machine, the kernel's version, memory and
+;; page sizes. Not kern.proc* or kern.procargs*, which would list other processes and their
+;; arguments and environments.
+(allow sysctl-read
+  (sysctl-name-prefix "hw.")
+  (sysctl-name-prefix "machdep.")
+  (sysctl-name "kern.osrelease")
+  (sysctl-name "kern.osversion")
+  (sysctl-name "kern.ostype")
+  (sysctl-name "kern.osproductversion")
+  (sysctl-name "kern.osvariant_status")
+  (sysctl-name "kern.version")
+  (sysctl-name "kern.hostname")
+  (sysctl-name "kern.boottime")
+  (sysctl-name "kern.argmax")
+  (sysctl-name "kern.maxfilesperproc")
+  (sysctl-name "kern.secure_kernel")
+  (sysctl-name "kern.usrstack64")
+  (sysctl-name "kern.bootargs")
+  (sysctl-name "vm.footprint_suspend")
+  (sysctl-name "vm.malloc_ranges"))
+
+;; Names and attributes: of what it may read or write (below), and of each directory above
+;; those (ANC_<n>, generated after this text), so that realpath reaches them. Not of any
+;; other file: no stat of a path under the home directory (decision 0198). /dev/fd: its
+;; own descriptors.
+(allow file-read-metadata (subpath "/dev/fd"))
+
+;; The system's libraries, the dyld cache and the time zones.
+(allow file-read* file-map-executable
+  (subpath "/System/Library")
+  (subpath "/System/Volumes/Preboot/Cryptexes/OS")
+  (subpath "/usr/lib"))
+(allow file-read*
+  (literal "/")
+  (subpath "/private/var/db/timezone")
+  (literal "/private/etc/localtime")
+  (literal "/dev/urandom")
+  (literal "/dev/random"))
+(allow file-read* file-write-data (literal "/dev/null"))
+
+;; The runtime's own directories.
+(allow file-read* file-write* (subpath (param "DATA")) (subpath (param "TMP")))
+
+;; Itself only: without the explicit denial, sysctl kern.procargs2 would read the parent's
+;; arguments and environment (runtime.sb says how the escape suite found it).
+(allow signal (target self))
+(deny process-info*)
+(allow process-info* (target self))

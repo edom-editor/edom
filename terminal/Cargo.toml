@@ -1,0 +1,44 @@
+[package]
+name = "edom-terminal"
+description = "Terminal state from libghostty-vt and a pty, behind a safe interface; one module with unsafe code"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# libghostty-vt (MIT) is linked statically; `build.rs` finds it through LIBGHOSTTY_VT_DIR,
+# which the flake's dev shell sets (docs/design/decisions/terminal.md, TERM-0004).
+links = "ghostty-vt"
+build = "build.rs"
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[target.'cfg(unix)'.dependencies]
+# Already in the lock file (through tempfile and others). Safe wrappers for posix_openpt,
+# the window-size ioctl, setsid and TIOCSCTTY.
+rustix = { version = "1.1", features = ["fs", "process", "pty", "stdio", "system", "termios"] }
+
+# SO_PEERCRED for the daemon's peer check on Linux, where glibc has no getpeereid
+# (TERM-0039). The same crate, one more feature.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1", features = ["net"] }
+
+[dev-dependencies]
+# What the tests share (decision 0153).
+edom-test-support = { workspace = true }
+
+# The workspace forbids unsafe code. Calling a C library needs it, so this crate (like
+# edom-style and edom-webview) carries its own lint table: denied by default, allowed on
+# one module, `sys`.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

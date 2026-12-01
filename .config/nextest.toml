@@ -1,0 +1,46 @@
+# cargo-nextest (in the dev shell): `just quick`, `just test`, CI (decision 0153). Each test
+# runs in a process of its own, so a test that hangs or aborts takes only itself down, and
+# the groups below bound what the machine can run of each kind at once.
+
+[profile.default]
+# A test still running after a minute is reported; after five it is stopped. These bound a
+# hang, they measure nothing: no test here asserts how fast it was (timing checks are
+# advisory, EDOM_TIMING=1, `just test-timing`).
+slow-timeout = { period = "60s", terminate-after = 5 }
+fail-fast = false
+# No retries: a test that fails once has a cause to find.
+retries = 0
+status-level = "fail"
+final-status-level = "slow"
+
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 10 }
+fail-fast = false
+retries = 0
+status-level = "fail"
+final-status-level = "slow"
+
+[profile.ci.junit]
+path = "junit.xml"
+
+[test-groups]
+# Each of these tests starts a Racket runtime (about 150 MB and a core each).
+racket = { max-threads = 4 }
+# A GPU device per test: two at a time keep the GPU's memory and the shader compiler from
+# being the bottleneck.
+gpu = { max-threads = 2 }
+# Real ptys and the pty daemon: a few at a time, so that shells starting under load stay
+# well inside their waits.
+pty = { max-threads = 4 }
+
+[[profile.default.overrides]]
+filter = 'package(edom-integration) | package(edom-example-config) | (package(edom-lisp-host) & test(/real_racket|racket/)) | package(edom-bench)'
+test-group = "racket"
+
+[[profile.default.overrides]]
+filter = 'package(petra)'
+test-group = "gpu"
+
+[[profile.default.overrides]]
+filter = 'package(edom-terminal) | (package(edom-core) & test(/^terminal|^process::|^edit_server::/))'
+test-group = "pty"

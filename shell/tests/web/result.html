@@ -1,0 +1,12 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture result</title></head>
+<body>
+<h1>The form was sent</h1>
+<p id="out"></p>
+<script>
+  const q = new URLSearchParams(location.search).get('q');
+  document.getElementById('out').textContent = 'The query was: ' + q;
+</script>
+</body>
+</html>

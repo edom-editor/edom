@@ -1,0 +1,31 @@
+[package]
+name = "edom-integration"
+description = "Headless end-to-end tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[dependencies]
+edom-protocol.workspace = true
+edom-core.workspace = true
+edom-lisp-host.workspace = true
+# The core's own packages, for tests that drive edom as its own binary has it, and the
+# fixture package, tally, for those that need one (decisions 0039, 0182).
+edom-dist.workspace = true
+edom-tally.workspace = true
+# An example init file's keys, bound from Rust (decision 0127).
+edom-example-config.workspace = true
+# What the tests share (decision 0153); src/lib.rs uses it too.
+edom-test-support = { workspace = true, features = ["editor"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

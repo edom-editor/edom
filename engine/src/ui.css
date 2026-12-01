@@ -1,0 +1,955 @@
+/* edom's window, as a stylesheet.
+ *
+ * The window is a document that the engine builds from editor state (engine/src/chrome.rs,
+ * windows.rs, modeline.rs, which_key.rs):
+ *
+ *   window
+ *     main                         the window area: the editor's windows
+ *       split.columns | split.rows one per split; its children carry their shares as
+ *         pane                     flex factors (style="flex: N 1 0px")
+ *           view                   a window's buffer: a text leaf, drawn by the engine
+ *                                  (the first pane, the top-left one, is pane.corner)
+ *           modeline(.inactive)      doom-modeline's layout (decision 0021, modeline.rs)
+ *             progress(.shimmer)        a page loading or a long job: a line along the top
+ *             state.normal|insert|visual  the evil state's block at the left edge
+ *             span.workspace  span.place  the workspace as a pill; `2/5`
+ *             bar                       a page: padlock, host, path, title (bar.rs)
+ *               lock > shackle, case
+ *               span.security  span.subdomain  span.domain  span.path  span.title
+ *             icon.SHAPE.TINT > i *     the buffer's icon, drawn as boxes
+ *             span.name  dot  lock  span.dir  span.host
+ *             segments > segment > icon, span   the left segments (version control's)
+ *             span.running  span.waiting  span.matches  span.position
+ *             crumbs > span.outer *, span.inner   one per crumb
+ *             right > span.job  misc > segment *  span.awake
+ *               icon  span.mode
+ *         divider                  between panes side by side
+ *     whichkey                     the keys that can come next, when shown
+ *       heading
+ *         span.prefix  span.label  spacer  span.page
+ *       columns
+ *         group *                  one per column of entries
+ *           column.keys > cell *
+ *           column.descriptions > cell(.prefix) *
+ *     minibuffer
+ *       candidates
+ *         column.text > cell *     one cell per candidate row
+ *         column.annotation > cell *
+ *       line
+ *         span.prompt  view#input  span.note  spacer
+ *         workspaces > ws(.current)(.waiting) *   the row of workspaces, for a moment
+ *                                  after they changed (decision 0022); hidden otherwise
+ *     theme                        not displayed; carries colours the leaf painter reads
+ *
+ * Lengths are physical pixels. The engine sets these custom properties on `window` from the
+ * font it measured, so that everything sits on the text grid:
+ *
+ *   --line       height of one line of text
+ *   --cell       advance of one character
+ *   --pad        margin around text (4px at scale 1)
+ *   --half-pad   half of it, rounded down
+ *   --gap        one pixel at scale 1: the line between two windows
+ *   --corner-pad where the top-left window's text starts: the title bar's height while
+ *                it is hidden, else --pad
+ *
+ * and `font-size`. The colours below are those of the default theme, `edom-light`; a theme
+ * is a sheet that sets them again, one property per colour of its palette
+ * (core/src/theme/spec.rs), and then its own rules (decision 0033).
+ *
+ * Every part of a mode line and every mark of the row does something when clicked
+ * (decision 0022, engine/src/engine/clicks.rs); the one under the pointer has the attribute
+ * `hover`, which the rules at the end of the mode line's give a quiet background.
+ */
+
+:root {
+  --background: #ffffff;
+  --foreground: #202020;
+  --cursor: #2f6fde;
+  --cursor-text: #ffffff;
+  --selection: #b4d0f8;
+  --echo-background: #ececec;
+  --echo-foreground: #202020;
+  /* The selected window's mode line, and its text. */
+  --mode-line-background: #d4d4d4;
+  --mode-line-foreground: #202020;
+  /* The mode line of a window that is not selected, and its text. */
+  --mode-line-inactive: #e4e4e4;
+  --mode-line-inactive-foreground: #5c5c5c;
+  /* Text that recedes: annotations, "No match". */
+  --dim: #5c5c5c;
+  /* Text that recedes on the mode line: a page's subdomain and path. */
+  --mode-line-dim: #4d4d4d;
+  --popup-background: #f5f5f5;
+  /* The workspace's pill and its text. */
+  --accent-tint: #e5edfa;
+  --accent-text: #27477f;
+  /* The text on the evil state's blocks (normal is the cursor's colour) and loud pills;
+     the dot of unsaved changes and the count of warnings, the count of errors. */
+  --state-text: #ffffff;
+  --insert-state: #2f7a33;
+  --visual-state: #7f4a00;
+  --amber: #5c3b00;
+  --error: #8e1414;
+  /* envrc's part of the mode line when its environment is loaded. */
+  --success: #155c25;
+  /* "not secure" in a page's mode line. */
+  --warning: #8e1414;
+  --link: #1a4fb0;
+  --diff-added: #22863a;
+  --diff-removed: #b31d28;
+  --diff-changed: #2f6fde;
+  --heading: #6f42c1;
+  --bookmark: #007a80;
+  --spell: #e0a030;
+  --info: #4090e0;
+  --match: #b4d0f8;
+  --margin: #ffffff;
+  /* The line between windows, the popup's edge, the keys of which-key. */
+  --divider: #5c5c5c;
+  --border: #868686;
+  --key: #27477f;
+  /* Icons by the kind of language: the function, type, constant and keyword faces. */
+  --icon-code: #2556b0;
+  --icon-prose: #0b6e7e;
+  --icon-proof: #9e4a00;
+  --icon-lisp: #7a3ba8;
+}
+
+window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: Menlo, "SF Mono", Monaco, "DejaVu Sans Mono", "STIX Two Math", "Apple Symbols", monospace;
+  line-height: var(--line);
+  white-space: pre;
+}
+
+/* Heights and widths include padding: a row is a whole number of lines. */
+* {
+  box-sizing: border-box;
+}
+
+span, spacer, cell, view, ws {
+  display: block;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* The window area. */
+main {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* A split shares its space among its children by their flex factors, which the engine
+   sets from the shares of the editor's layout. */
+split {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+split.columns {
+  flex-direction: row;
+}
+
+split.rows {
+  flex-direction: column;
+}
+
+/* A window: its buffer above its mode line. */
+pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The line between two windows side by side. */
+divider {
+  flex: none;
+  width: var(--gap);
+  background-color: var(--divider);
+}
+
+/* A view of a text leaf. `caret-color` is the cursor. */
+view {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  caret-color: var(--cursor);
+}
+
+/* No padding at the bottom: the last line may touch the mode line. */
+pane > view {
+  padding: var(--pad) var(--pad) 0;
+}
+
+/* The top-left window: its text starts below the host's window buttons when the title
+   bar is hidden (`--corner-pad`, decision 0023); otherwise a margin's width down. */
+pane.corner > view {
+  padding-top: var(--corner-pad);
+}
+
+/* Not displayed. `background-color` is painted behind selected text and `color` is the
+   character under a block cursor. */
+theme {
+  display: none;
+  background-color: var(--selection);
+  color: var(--cursor-text);
+}
+
+/* A window's mode line, in the order of the owner's doom-modeline (decision 0021,
+   engine/src/modeline.rs): the evil state's block, the workspace and the buffer's place in
+   it, the buffer (icon, name, modified dot, lock, directory), the remote host, version
+   control, a terminal's command, the search's matches, the position, the breadcrumbs; at
+   the right end a job, the diagnostics, the rest, the mode. `--band` is the line's own
+   background, for the parts of icons cut out of a shape. */
+modeline {
+  position: relative;
+  display: flex;
+  flex: none;
+  height: var(--line);
+  padding: 0 var(--pad);
+  overflow: hidden;
+  background-color: var(--mode-line-background);
+  color: var(--mode-line-foreground);
+  --band: var(--mode-line-background);
+}
+
+/* The mode line of a window keys do not go to: the same parts, quieter. */
+modeline.inactive {
+  background-color: var(--mode-line-inactive);
+  color: var(--mode-line-inactive-foreground);
+  --band: var(--mode-line-inactive);
+}
+
+modeline > span, modeline > state, modeline > dot, modeline > lock,
+modeline > icon {
+  flex: none;
+}
+
+/* The evil state: a block of colour at the left edge, one letter or two. */
+modeline > state {
+  display: block;
+  margin-left: calc(-1 * var(--pad));
+  padding: 0 var(--cell);
+  font-weight: bold;
+  color: var(--state-text);
+  background-color: var(--cursor);
+}
+
+modeline > state.insert {
+  background-color: var(--insert-state);
+}
+
+modeline > state.visual {
+  background-color: var(--visual-state);
+}
+
+modeline.inactive > state {
+  background-color: transparent;
+  color: var(--mode-line-inactive-foreground);
+  font-weight: normal;
+}
+
+/* The workspace's name, as a pill in the accent's colours. */
+modeline > .workspace {
+  margin-left: var(--cell);
+  padding: 0 calc(0.75 * var(--cell));
+  border-radius: calc(0.5 * var(--line));
+  background-color: var(--accent-tint);
+  color: var(--accent-text);
+}
+
+modeline.inactive > .workspace {
+  background-color: transparent;
+  color: var(--mode-line-inactive-foreground);
+}
+
+modeline > .place {
+  margin-left: var(--cell);
+  color: var(--mode-line-dim);
+}
+
+modeline.inactive > .place {
+  color: var(--mode-line-inactive-foreground);
+}
+
+/* The buffer: its icon, its name in bold, the dot of unsaved changes, the lock of a
+   read-only buffer, its directory dimmed. The directory gives way first, then the name. */
+modeline > icon {
+  margin-left: calc(2 * var(--cell));
+  margin-right: calc(0.6 * var(--cell));
+}
+
+modeline > .name {
+  flex: 0 1 auto;
+  min-width: calc(4 * var(--cell));
+  overflow: hidden;
+  font-weight: bold;
+}
+
+/* No icon before it. */
+modeline > .name.lone {
+  margin-left: calc(2 * var(--cell));
+}
+
+modeline > dot {
+  display: block;
+  align-self: center;
+  width: calc(0.5 * var(--cell));
+  height: calc(0.5 * var(--cell));
+  margin-left: calc(0.6 * var(--cell));
+  border-radius: calc(0.25 * var(--cell));
+  background-color: var(--visual-state);
+}
+
+modeline > lock {
+  margin-left: calc(0.5 * var(--cell));
+  color: var(--mode-line-dim);
+}
+
+modeline > .dir {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: var(--cell);
+  color: var(--mode-line-dim);
+}
+
+modeline.inactive > lock, modeline.inactive > .dir, modeline.inactive > .name {
+  color: var(--mode-line-inactive-foreground);
+}
+
+modeline.inactive > dot {
+  background-color: var(--mode-line-inactive-foreground);
+}
+
+/* A terminal's shell on another machine: its host, prominently. */
+modeline > .host {
+  margin-left: var(--cell);
+  padding: 0 calc(0.75 * var(--cell));
+  border-radius: calc(0.5 * var(--line));
+  background-color: var(--visual-state);
+  color: var(--state-text);
+  font-weight: bold;
+}
+
+/* The left segments (decision 0150): version control's branch, drawn as boxes, and its
+   name. They give way after the breadcrumbs and the directory. */
+modeline > segments {
+  display: flex;
+  flex: 0 50 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+segments > segment {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: calc(2 * var(--cell));
+}
+
+segment > icon {
+  margin-right: calc(0.4 * var(--cell));
+}
+
+modeline > .running, modeline > .matches {
+  margin-left: calc(2 * var(--cell));
+}
+
+modeline > .running {
+  color: var(--visual-state);
+}
+
+/* The position gives way, past what the engine left out in a narrow window
+   (engine/src/view/fit.rs), before the right end is pushed out. */
+modeline > .position {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: calc(2 * var(--cell));
+  margin-right: calc(2 * var(--cell));
+}
+
+/* The definitions around point: the outer ones dimmed, the innermost in bold. They give
+   way before everything else, from the left, so the innermost stays longest. */
+modeline > crumbs {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+crumbs > span {
+  flex: none;
+}
+
+crumbs > .outer {
+  color: var(--mode-line-dim);
+}
+
+crumbs > .inner {
+  font-weight: bold;
+}
+
+modeline.inactive > crumbs > span {
+  color: var(--mode-line-inactive-foreground);
+  font-weight: normal;
+}
+
+/* The right end. In a narrow window it gives way from its left, after everything on the
+   left but the name and the position, so that the mode stays. */
+modeline > right {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 2 auto;
+  min-width: calc(12 * var(--cell));
+  overflow: hidden;
+  margin-left: auto;
+  padding-left: calc(2 * var(--cell));
+}
+
+right > span, right > icon {
+  flex: none;
+}
+
+right > span {
+  margin-right: calc(2 * var(--cell));
+}
+
+right > misc {
+  display: flex;
+  flex: none;
+}
+
+misc > segment {
+  display: flex;
+  flex: none;
+  margin-right: calc(2 * var(--cell));
+}
+
+right > .mode {
+  margin-right: 0;
+}
+
+right > .job {
+  color: var(--mode-line-dim);
+}
+
+/* caffeinate keeps the Mac awake (decision 0038). */
+right > .awake {
+  color: var(--amber);
+}
+
+right > icon {
+  margin-right: calc(0.5 * var(--cell));
+}
+
+modeline.inactive > right > span, modeline.inactive > right > misc > span {
+  color: var(--mode-line-inactive-foreground);
+}
+
+/* A terminal whose program waits for the owner: as loud in a window keys do not go to,
+   so that it is seen from any window. */
+modeline > .waiting {
+  margin-left: calc(2 * var(--cell));
+  padding: 0 calc(0.75 * var(--cell));
+  border-radius: calc(0.5 * var(--line));
+  background-color: var(--visual-state);
+  color: var(--state-text);
+  font-weight: bold;
+}
+
+/* The part under the pointer, which a click runs a command for. The state's block keeps
+   its colour and is underlined instead. */
+modeline [hover] {
+  background-color: rgba(128, 128, 128, 0.22);
+}
+
+modeline > state[hover] {
+  background-color: var(--cursor);
+  text-decoration: underline;
+}
+
+modeline > state.insert[hover] {
+  background-color: var(--insert-state);
+}
+
+modeline > state.visual[hover] {
+  background-color: var(--visual-state);
+}
+
+modeline.inactive > state[hover] {
+  background-color: rgba(128, 128, 128, 0.22);
+}
+
+/* The browser bar of a page (engine/src/bar.rs, WV-0026): the host and the title give way
+   to the position, the title first. */
+modeline > bar {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: calc(2 * var(--cell));
+}
+
+/* A line along the top edge: as long as a page's load or a job has come, or a shimmer that
+   moves along it for a job that cannot say. */
+modeline > progress {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: calc(2 * var(--gap));
+  background-color: var(--cursor);
+}
+
+/* The padlock: a shackle over a case, in the text's colour, one cell wide. */
+lock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--cell);
+  height: var(--line);
+}
+
+bar > lock {
+  margin-right: var(--cell);
+}
+
+bar > .security {
+  flex: none;
+  margin-right: var(--cell);
+  color: var(--warning);
+}
+
+bar > .subdomain, bar > .path {
+  color: var(--mode-line-dim);
+}
+
+bar > .subdomain, bar > .domain {
+  flex: none;
+}
+
+bar > .domain {
+  font-weight: bold;
+}
+
+bar > .path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+bar > .title {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: calc(2 * var(--cell));
+}
+
+modeline.inactive > bar > .subdomain, modeline.inactive > bar > .path {
+  color: var(--mode-line-inactive-foreground);
+}
+
+lock > shackle {
+  display: block;
+  flex: none;
+  width: calc(0.6 * var(--cell));
+  height: calc(0.18 * var(--line));
+  border: calc(1.5 * var(--gap)) solid currentColor;
+  border-bottom-width: 0;
+}
+
+lock > case {
+  display: block;
+  flex: none;
+  width: calc(0.9 * var(--cell));
+  height: calc(0.3 * var(--line));
+  background-color: currentColor;
+  border-radius: var(--gap);
+}
+
+/* Icons, one cell wide: each shape places the parts it uses and hides the rest. A file's
+   is coloured by the kind of its language. */
+icon {
+  display: block;
+  position: relative;
+  flex: none;
+  width: var(--cell);
+  height: var(--line);
+}
+
+icon > i {
+  display: none;
+  position: absolute;
+  background-color: currentColor;
+}
+
+icon.code {
+  color: var(--icon-code);
+}
+
+icon.prose {
+  color: var(--icon-prose);
+}
+
+icon.proof {
+  color: var(--icon-proof);
+}
+
+icon.lisp {
+  color: var(--icon-lisp);
+}
+
+modeline.inactive icon {
+  color: var(--mode-line-inactive-foreground);
+}
+
+/* A file: a page with two lines of text on it. */
+icon.file > i.a, icon.file > i.b, icon.file > i.c {
+  display: block;
+}
+
+icon.file > i.a {
+  left: calc(0.1 * var(--cell));
+  top: calc(0.2 * var(--line));
+  width: calc(0.8 * var(--cell));
+  height: calc(0.6 * var(--line));
+  border: calc(1.5 * var(--gap)) solid currentColor;
+  border-radius: var(--gap);
+  background-color: transparent;
+}
+
+icon.file > i.b, icon.file > i.c {
+  left: calc(0.3 * var(--cell));
+  height: calc(1.5 * var(--gap));
+}
+
+icon.file > i.b {
+  top: calc(0.4 * var(--line));
+  width: calc(0.4 * var(--cell));
+}
+
+icon.file > i.c {
+  top: calc(0.55 * var(--line));
+  width: calc(0.25 * var(--cell));
+}
+
+/* A terminal: a filled screen with a prompt's cursor cut out of it. */
+icon.terminal > i.a, icon.terminal > i.b {
+  display: block;
+}
+
+icon.terminal > i.a {
+  left: 0;
+  top: calc(0.22 * var(--line));
+  width: var(--cell);
+  height: calc(0.56 * var(--line));
+  border-radius: calc(1.5 * var(--gap));
+}
+
+icon.terminal > i.b {
+  left: calc(0.2 * var(--cell));
+  top: calc(0.6 * var(--line));
+  width: calc(0.4 * var(--cell));
+  height: calc(1.5 * var(--gap));
+  background-color: var(--band);
+}
+
+/* A directory: a folder, its tab over its body. */
+icon.folder > i.a, icon.folder > i.b {
+  display: block;
+}
+
+icon.folder > i.a {
+  left: calc(0.05 * var(--cell));
+  top: calc(0.25 * var(--line));
+  width: calc(0.45 * var(--cell));
+  height: calc(0.15 * var(--line));
+  border-radius: var(--gap);
+}
+
+icon.folder > i.b {
+  left: calc(0.05 * var(--cell));
+  top: calc(0.34 * var(--line));
+  width: calc(0.9 * var(--cell));
+  height: calc(0.44 * var(--line));
+  border-radius: var(--gap);
+}
+
+/* A page: a globe, a ring with a meridian and the equator. */
+icon.web > i.a, icon.web > i.b, icon.web > i.c {
+  display: block;
+}
+
+icon.web > i.a, icon.web > i.b {
+  top: calc(0.5 * var(--line) - 0.45 * var(--cell));
+  height: calc(0.9 * var(--cell));
+  border: calc(1.5 * var(--gap)) solid currentColor;
+  background-color: transparent;
+}
+
+icon.web > i.a {
+  left: calc(0.05 * var(--cell));
+  width: calc(0.9 * var(--cell));
+  border-radius: calc(0.45 * var(--cell));
+}
+
+icon.web > i.b {
+  left: calc(0.3 * var(--cell));
+  width: calc(0.4 * var(--cell));
+  border-radius: calc(0.2 * var(--cell));
+}
+
+icon.web > i.c {
+  left: calc(0.05 * var(--cell));
+  top: calc(0.5 * var(--line) - 0.75 * var(--gap));
+  width: calc(0.9 * var(--cell));
+  height: calc(1.5 * var(--gap));
+}
+
+/* A branch: a stem with a commit at each end, and a branch off it to a third. */
+icon.branch > i {
+  display: block;
+}
+
+icon.branch > i.a {
+  left: calc(0.25 * var(--cell) - 0.75 * var(--gap));
+  top: calc(0.3 * var(--line));
+  width: calc(1.5 * var(--gap));
+  height: calc(0.4 * var(--line));
+}
+
+icon.branch > i.b, icon.branch > i.c, icon.branch > i.d {
+  width: calc(0.4 * var(--cell));
+  height: calc(0.4 * var(--cell));
+  border-radius: calc(0.2 * var(--cell));
+}
+
+icon.branch > i.b {
+  left: calc(0.05 * var(--cell));
+  top: calc(0.25 * var(--line) - 0.2 * var(--cell));
+}
+
+icon.branch > i.c {
+  left: calc(0.05 * var(--cell));
+  top: calc(0.75 * var(--line) - 0.2 * var(--cell));
+}
+
+icon.branch > i.d {
+  left: calc(0.6 * var(--cell));
+  top: calc(0.25 * var(--line) - 0.2 * var(--cell));
+}
+
+icon.branch > i.e {
+  left: calc(0.8 * var(--cell) - 0.75 * var(--gap));
+  top: calc(0.25 * var(--line));
+  width: calc(1.5 * var(--gap));
+  height: calc(0.27 * var(--line));
+}
+
+icon.branch > i.f {
+  left: calc(0.25 * var(--cell));
+  top: calc(0.52 * var(--line) - 0.75 * var(--gap));
+  width: calc(0.55 * var(--cell) + 0.75 * var(--gap));
+  height: calc(1.5 * var(--gap));
+}
+
+/* The keys that can come next: a heading and columns of entries, above the minibuffer. */
+whichkey {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding: 0 var(--pad);
+  overflow: hidden;
+  background-color: var(--echo-background);
+  color: var(--echo-foreground);
+}
+
+whichkey > heading {
+  display: flex;
+  flex: none;
+  height: var(--line);
+  color: var(--dim);
+}
+
+whichkey > heading > span {
+  flex: none;
+}
+
+whichkey > heading > .prefix {
+  color: var(--echo-foreground);
+}
+
+whichkey > heading > .label {
+  margin-left: calc(2 * var(--cell));
+}
+
+whichkey > heading > spacer {
+  flex: 1 1 0;
+}
+
+whichkey > columns {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+}
+
+/* One column of entries: the keys, then what they do. */
+whichkey group {
+  display: flex;
+  flex: none;
+  margin-right: calc(3 * var(--cell));
+}
+
+whichkey column {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+whichkey cell {
+  flex: none;
+  height: var(--line);
+}
+
+whichkey column.keys {
+  margin-right: var(--cell);
+  color: var(--key);
+}
+
+/* A key that more keys follow: its group's name. */
+whichkey cell.prefix {
+  color: var(--key);
+}
+
+/* The strip at the bottom: candidate rows above the echo or prompt line. */
+minibuffer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  background-color: var(--echo-background);
+  color: var(--echo-foreground);
+}
+
+/* Two columns, so that annotations start two cells after the longest candidate shown. The
+   engine sets the height: as many rows as there are matches, up to the limit (decision 0047). */
+candidates {
+  display: flex;
+  flex: none;
+  overflow: hidden;
+}
+
+candidates > column {
+  display: flex;
+  flex-direction: column;
+}
+
+candidates > column.text {
+  flex: none;
+}
+
+candidates > column.annotation {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+}
+
+/* Right-aligned at the window's edge, as marginalia lays annotations out (decision 0058). */
+candidates > column.annotation > cell {
+  text-align: right;
+  padding: 0 var(--pad) 0 0;
+}
+
+candidates cell {
+  flex: none;
+  height: var(--line);
+}
+
+candidates > column.text > cell {
+  padding: 0 calc(2 * var(--cell)) 0 var(--pad);
+}
+
+candidates cell.selected {
+  background-color: var(--selection);
+}
+
+candidates cell.none {
+  color: var(--dim);
+}
+
+/* The echo area, or the prompt with its input. */
+line {
+  display: flex;
+  flex: none;
+  height: calc(var(--line) + var(--pad));
+  padding: var(--half-pad) var(--pad) 0;
+  overflow: hidden;
+}
+
+line > span {
+  flex: none;
+}
+
+/* The minibuffer's input is as wide as its text, and shrinks before anything else. */
+line > view {
+  flex: 0 1 auto;
+  height: var(--line);
+}
+
+line > spacer {
+  flex: 1 1 0;
+}
+
+/* The row of workspaces, at the end of the line: their names or numbers, the current one
+   marked. It is the editor's, so there is one, not one per window. */
+workspaces {
+  display: flex;
+  flex: none;
+  height: var(--line);
+  margin-left: var(--cell);
+  color: var(--dim);
+}
+
+workspaces > ws {
+  flex: none;
+  padding: 0 var(--cell);
+}
+
+workspaces > ws.current {
+  background-color: var(--cursor);
+  color: var(--cursor-text);
+}
+
+workspaces > ws.waiting {
+  color: var(--visual-state);
+}
+
+workspaces > ws.current.waiting {
+  color: var(--cursor-text);
+}
+
+workspaces > ws[hover] {
+  background-color: rgba(128, 128, 128, 0.22);
+}
+
+workspaces > ws.current[hover] {
+  background-color: var(--cursor);
+  text-decoration: underline;
+}

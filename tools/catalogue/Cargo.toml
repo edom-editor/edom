@@ -1,0 +1,19 @@
+[package]
+name = "edom-catalogue"
+description = "The catalogue of the core's operations (api/catalogue) and the generator of its bindings (decision 0183)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+edom-protocol.workspace = true
+
+[dev-dependencies]
+# What the tests share (decision 0153): the checkout they run in.
+edom-test-support.workspace = true
+
+[lints]
+workspace = true

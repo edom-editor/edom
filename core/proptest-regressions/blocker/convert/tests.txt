@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 735d2c25f637899cf04e12527799e6c73ef37d755f3e1cdfdff1d6c476c5cdce # shrinks to pattern = "ads^**^", urls = ["http://ad//ads"]
+cc a1eb19645b84b31fbf902e738f9a19c6257c502963b73df4bfd3b0d7b18327fe # shrinks to pattern = "example^^", urls = ["http://example/-ads"]
+cc 8fff37f21f2fbf0dbb315b5dcac3b9ddff7eff90f24b3be0f8672722e8d27d7f # shrinks to pattern = "com^^*^", urls = ["http://ads//com?ads"]

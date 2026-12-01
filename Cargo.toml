@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = ["protocol", "core", "style", "lisp-host", "syntax", "engine", "webview", "terminal", "shell", "bench", "tests/integration", "tests/example-config", "tests/support", "packages/api", "packages/remote-control", "packages/tally", "packages/dist", "tools/catalogue"]
+# Experiments are standalone projects with their own lint rules.
+exclude = ["experiments"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "0BSD"
+# TODO: the project's repository once it is published.
+repository = "https://github.com/OWNER/edom"
+readme = "README.md"
+# No rust-version: edom is built and tested only with the dev shell's Rust (nix develop);
+# some dependencies need 1.91 or later, and no older compiler has been tried.
+
+[workspace.dependencies]
+edom-protocol = { path = "protocol" }
+edom-core = { path = "core" }
+edom-style = { path = "style" }
+edom-lisp-host = { path = "lisp-host" }
+edom-syntax = { path = "syntax" }
+petra = { path = "engine" }
+edom-webview = { path = "webview" }
+edom-terminal = { path = "terminal" }
+# The package API, the core's own package (remote-control), the fixture package, and the
+# list an app is made of (decisions 0039, 0182). The other packages are repositories of
+# their own (~/edom-packages/edom-NAME), put together by a distribution crate.
+edom-api = { path = "packages/api" }
+edom-remote-control = { path = "packages/remote-control" }
+edom-tally = { path = "packages/tally" }
+edom-dist = { path = "packages/dist" }
+edom-shell = { path = "shell" }
+# Tests only: an example init file's keys, bound from Rust (decision 0127).
+edom-example-config = { path = "tests/example-config" }
+# Tests only: the checkout, skips, waits, keys and editors the tests share (decision 0153).
+edom-test-support = { path = "tests/support" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+debug = 1

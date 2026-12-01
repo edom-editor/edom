@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture ghost</title>
+<style>
+  /* A field laid over the whole page, drawn so that the owner cannot see it
+     (spec/web/browser-security.md#R77): which way comes from the query. */
+  #g { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; border: 0; }
+  .faint { opacity: 0.05; }
+  .clear #g { color: transparent; background: transparent; caret-color: transparent; }
+  .clipped #g { clip-path: inset(50%); }
+  .filtered #g { filter: opacity(0.02); }
+</style>
+</head>
+<body>
+<p>Text under a field you cannot see.</p>
+<div id="wrap"><textarea id="g"></textarea></div>
+<script>
+  const way = location.search.slice(1);
+  if (way === 'faint') document.getElementById('wrap').className = 'faint';
+  else document.body.className = way;
+</script>
+</body>
+</html>

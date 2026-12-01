@@ -1,0 +1,122 @@
+[package]
+name = "edom-webview"
+description = "The macOS system web view (WKWebView) behind a safe interface; with edom-style, the only crate with unsafe code"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The cookie jar (`jar.rs`): AES-256-GCM, the system's generator, and wiping keys. Both are
+# in the lock file already, through rustls.
+ring = "0.17"
+zeroize = "1"
+# The process's log (`edom_protocol::say!`): no message blocks or panics (spec/shell/app#R108).
+edom-protocol.workspace = true
+
+# Everything else here is Objective-C glue and exists on macOS only.
+[target.'cfg(target_os = "macos")'.dependencies]
+# Finding the NSWindow of another of the host's windows (WIN-0018); winit 0.30 brings this
+# version into the lock file already.
+raw-window-handle = "0.6"
+# The versions winit 0.30 already brings into the lock file.
+objc2 = "0.5.2"
+block2 = "0.5.1"
+objc2-foundation = { version = "0.2.2", features = [
+    "block2",
+    "NSArray",
+    "NSBundle",
+    "NSData",
+    "NSDate",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSError",
+    "NSHTTPCookie",
+    "NSGeometry",
+    "NSNotification",
+    "NSObject",
+    "NSRange",
+    "NSRunLoop",
+    "NSSet",
+    "NSString",
+    "NSThread",
+    "NSURL",
+    "NSURLRequest",
+    "NSURLResponse",
+    "NSUUID",
+    "NSValue",
+] }
+objc2-app-kit = { version = "0.2.2", features = [
+    "block2",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSEvent",
+    "NSGraphics",
+    "NSGraphicsContext",
+    "NSUserInterfaceItemIdentification",
+    "NSImage",
+    "NSImageRep",
+    "NSMenu",
+    "NSMenuItem",
+    "NSPasteboard",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSSpellChecker",
+    "NSView",
+    "NSWindow",
+] }
+objc2-web-kit = { version = "0.2.2", features = [
+    "block2",
+    "objc2-app-kit",
+    "WKBackForwardList",
+    "WKBackForwardListItem",
+    "WKContentRuleList",
+    "WKContentRuleListStore",
+    "WKContentWorld",
+    "WKDownload",
+    "WKDownloadDelegate",
+    "WKFindConfiguration",
+    "WKFindResult",
+    "WKFrameInfo",
+    "WKHTTPCookieStore",
+    "WKNavigation",
+    "WKNavigationAction",
+    "WKNavigationDelegate",
+    "WKNavigationResponse",
+    "WKPreferences",
+    "WKScriptMessage",
+    "WKScriptMessageHandler",
+    "WKScriptMessageHandlerWithReply",
+    "WKSnapshotConfiguration",
+    "WKUserContentController",
+    "WKOpenPanelParameters",
+    "WKSecurityOrigin",
+    "WKUIDelegate",
+    "WKUserScript",
+    "WKWebView",
+    "WKWebViewConfiguration",
+    "WKWebsiteDataRecord",
+    "WKWebsiteDataStore",
+    "WKWebpagePreferences",
+    "WKWindowFeatures",
+] }
+
+[dev-dependencies]
+# The local network rule list's tests (src/guard.rs): its patterns and its JSON. Both
+# are already in the build through the core.
+regex = "1"
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# For the example that opens a window.
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+
+# The workspace forbids unsafe code. Calling Objective-C needs it, so this crate (like
+# edom-style) carries its own lint table: denied by default, allowed module by module.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

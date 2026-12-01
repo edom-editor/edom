@@ -1,0 +1,117 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+# Every action is pinned by commit; the tag it was is in the comment.
+jobs:
+  # Formatting, clippy, the Rust and Racket tests. How fast things were is checked in
+  # `timing` below, which may fail.
+  check:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      # The nix store (the toolchain, Racket, libghostty-vt's Zig build) in the Actions cache.
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Dev shell
+        run: nix develop -c true
+      - name: Format
+        run: nix develop -c just fmt-check
+      - name: Clippy
+        run: nix develop -c just lint
+      # dash.el and s.el are GPL: fetched here for the tests, never committed.
+      - name: Fetch third-party Elisp
+        run: nix develop -c just fetch-elisp
+      - name: Compile the Lisp
+        run: nix develop -c just build-lisp
+      # Every hermetic test (decision 0153): nextest runs each in a process of its own,
+      # with the groups in .config/nextest.toml. Nothing is skipped by name: a test whose
+      # result depended on the machine's speed was made deterministic, or checks its speed
+      # only under EDOM_TIMING (the `timing` job). The tools the dev shell has are required,
+      # so a test that needs one cannot pass by skipping; the GPU and the owner's tools
+      # (agda, lake, helia) may be missing here, and their skips are listed after the run.
+      - name: Rust tests
+        run: >-
+          nix develop -c env EDOM_SKIP_LOG=$PWD/target/skips.log
+          EDOM_REQUIRE=jj,git,rg,direnv,rust-analyzer,racket
+          cargo nextest run --workspace --profile ci
+      - name: Doc tests
+        run: nix develop -c cargo test --workspace --doc
+      - name: Skipped tests
+        if: always()
+        run: scripts/skip-summary.sh target/skips.log
+      - name: Racket tests
+        run: nix develop -c just test-lisp
+      # Every test a spec cites exists and every spec: comment names a rule; warnings
+      # (untested rules, cited tests not tagged) are listed but do not fail, yet.
+      - name: Specification and tests
+        run: nix develop -c just test-scripts check-spec
+
+  # How fast things were, which depends on the machine and its load: keys under a flood,
+  # budgets kept to within a margin. Reported, not required.
+  timing:
+    runs-on: macos-15
+    timeout-minutes: 120
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Fetch third-party Elisp
+        run: nix develop -c just fetch-elisp
+      - name: Compile the Lisp
+        run: nix develop -c just build-lisp
+      # Timing checks made to fail (EDOM_TIMING=1) and the measurements, printed.
+      - name: Timing checks
+        run: nix develop -c just test-timing
+
+  # The dependencies: licences, sources, duplicates and advisories (deny.toml), with
+  # nixpkgs' cargo-deny, and whether THIRD-PARTY-LICENSES matches Cargo.lock. No build.
+  dependencies:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      - name: Licences, bans and sources
+        run: nix shell --inputs-from . nixpkgs#cargo-deny nixpkgs#cargo -c cargo deny check licenses bans sources
+      - name: Advisories
+        # A new advisory should be seen, not block unrelated changes.
+        continue-on-error: true
+        run: nix shell --inputs-from . nixpkgs#cargo-deny nixpkgs#cargo -c cargo deny check advisories
+      - name: THIRD-PARTY-LICENSES is current
+        run: nix develop -c scripts/third-party-licenses.sh --check

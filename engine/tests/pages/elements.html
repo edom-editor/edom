@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+<title>Elements</title>
+<style>
+  body { font-size: 15px; }
+  h1 { font-size: 24px; margin: 0 0 8px 0; }
+  .note { background: #eef3ff; padding: 6px 10px; }
+  th { background: #dddddd; }
+</style>
+</head>
+<body>
+<h1>Elements a page of text uses</h1>
+<p class="note">A paragraph with a <a id="first" href="sample.html">link to the sample page</a>,
+a line<br>broken by br, and an image: <img src="cat.png" alt="a cat on a mat">.</p>
+<ul>
+  <li>An unordered item</li>
+  <li>Another, with <a id="second" href="#table">a link down the page</a>
+    <ul><li>nested item</li></ul>
+  </li>
+</ul>
+<ol start="3">
+  <li>Third</li>
+  <li>Fourth</li>
+</ol>
+<pre>fn main() {
+    println!("preformatted   text");
+}</pre>
+<table id="table">
+  <tr><th>Name</th><th>Role</th></tr>
+  <tr><td>a[href]</td><td>link</td></tr>
+  <tr><td>h1</td><td>heading</td></tr>
+</table>
+<p>The end. <img src="deco.png" alt=""><img src="x.png"></p>
+</body>
+</html>

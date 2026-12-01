@@ -1,0 +1,70 @@
+[package]
+name = "edom-core"
+description = "The edom core: node tree, text, transactions, undo, keymaps, commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[dependencies]
+edom-protocol.workspace = true
+# Terminal state (libghostty-vt) and ptys, behind a safe interface; the core's terminals
+# and the process choke point's ptys use it (docs/design/decisions/terminal.md, TERM-0009).
+edom-terminal.workspace = true
+# Syntax trees and highlights (tree-sitter), kept in step with a buffer's edits.
+edom-syntax.workspace = true
+# Lines break at LF only: no `cr_lines` or `unicode_lines`.
+ropey = { version = "1.6", default-features = false, features = ["simd"] }
+# URL parsing and relative resolution. Already in the build through Stylo.
+url = "2.5"
+# Blocking HTTP and HTTPS for the network choke point (core/src/net.rs), with rustls. No
+# async runtime. Called only from fetch threads, never from the editor's thread.
+ureq = "2.12"
+# JSON for language servers (core/src/lsp), jj's templates (core/src/vc/jj.rs), direnv, Agda's
+# --interaction-json replies, and the helia daemon's JSON-RPC and sync replica (core/src/net.rs, core/src/helia). Already in
+# the build through tree-sitter; `preserve_order` keeps object members in the order written,
+# as tree-sitter's build has it.
+serde_json = { version = "1", features = ["preserve_order"] }
+# Regular expressions: imenu's rules (core/src/pickers/outline.rs) and align's `gl /`
+# (core/src/evil/align.rs). Already in the build through tree-sitter.
+regex = "1"
+# zlib for direnv's DIRENV_WATCHES (core/src/direnv.rs). Pure Rust; already in the build
+# through png.
+miniz_oxide = "0.8"
+# SHA-256 of the owner's init file (core/src/init_file.rs, SEC-0072). Already in the build
+# through rustls and the web view's jars.
+ring = "0.17"
+# Unicode character names, built into the binary, for insert-char (C-x 8 RET), the input
+# methods' popup and marginalia's character annotations (decision 0087). MIT or
+# Apache-2.0; no dependencies of its own. Approved by the owner (2026-11-19).
+unicode_names2 = "1"
+# Unicode NFC, so that a name typed composed and one stored decomposed (macOS's file names,
+# text pasted from elsewhere) match (prompts' matching, jinx's personal words). Already in
+# the build through `url`'s IDNA, at this version; no features beyond its data. Approved by
+# the owner (2026-11-22).
+icu_normalizer = { version = "2.3", default-features = false, features = ["compiled_data"] }
+
+[dev-dependencies]
+# What the tests share (decision 0153).
+edom-test-support = { workspace = true, features = ["editor"] }
+# An example init file's keys, bound from Rust (decision 0127).
+edom-example-config.workspace = true
+# The package API, to call the packages' own methods on the editor (`edom_api::host`).
+edom-api.workspace = true
+# Tests that drive the core together with a package: the core's own (remote-control,
+# through edom-dist) and the fixture, tally (design §8.4). A dev-dependency cycle, which
+# Cargo allows (decision 0039).
+edom-dist.workspace = true
+edom-tally.workspace = true
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

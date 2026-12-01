@@ -1,0 +1,17 @@
+/target
+/third_party
+compiled/
+.direnv/
+result
+*.swp
+.DS_Store
+/.claude/
+/target-*
+/tmp
+/trace-*.txt
+/scripts/private/
+__pycache__/
+*.pyc
+/distribution/
+/CLAUDE.md
+/STATUS.md

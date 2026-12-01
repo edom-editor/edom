@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture opener</title></head>
+<body>
+<h1>A page that opens windows</h1>
+<p><a id="blank" href="two.html?again" target="_blank">A link to a new window</a></p>
+<p><button id="open" onclick="window.open('popup.html', 'pay')">Pay</button></p>
+<p id="heard">heard nothing</p>
+<p id="auto">not tried</p>
+<script>
+  window.addEventListener('message', (event) => {
+    document.getElementById('heard').textContent = 'heard ' + event.data;
+  });
+  // A window opened with no click or key press: refused.
+  setTimeout(() => {
+    const opened = window.open('two.html?unasked');
+    document.getElementById('auto').textContent = opened ? 'popup opened' : 'popup blocked';
+  }, 200);
+</script>
+</body>
+</html>

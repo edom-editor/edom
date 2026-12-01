@@ -1,0 +1,31 @@
+[package]
+name = "edom-api"
+description = "The package API: the part of the core that packages under packages/ may use (decision 0039)"
+# 0.x with x the package API's version (PACKAGE_API_VERSION): a breaking change is a new
+# minor, which Cargo treats as incompatible (design §8.3).
+version = "0.35.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# One edom-api in a build: Cargo refuses a build that would link two (spec/packages/model.md
+# R27). `links` needs a build script, which does nothing.
+links = "edom-api"
+build = "build.rs"
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[dependencies]
+edom-core.workspace = true
+
+[dev-dependencies]
+# What the tests share (decision 0153).
+edom-test-support = { workspace = true, features = ["editor"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

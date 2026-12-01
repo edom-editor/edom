@@ -1,0 +1,3 @@
+# edom: directories whose code may run (trust-directory). One absolute path per line, a tab, and when it was trusted (seconds since 1970, UTC).
+/home/me/proj	SECONDS
+/home/me/proj/sub dir	SECONDS

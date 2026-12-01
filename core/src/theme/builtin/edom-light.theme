@@ -1,0 +1,23 @@
+; edom-light: the first light theme, black on white (decision 0019). It names few colours:
+; the rest are made from these as theme files that leave them out have them made
+; (core/src/theme/spec.rs), and its syntax faces are the defaults of a light theme.
+;
+; 0BSD like the rest of edom.
+(theme "edom-light"
+  (kind light)
+  (doc "The first light theme: black on white with a blue cursor.")
+  (colors
+    (line-number "#888888")
+    (line-number-current-line "#202020")
+    (background "#ffffff")
+    (foreground "#202020")
+    (cursor "#2f6fde")
+    (cursor-text "#ffffff")
+    (selection "#b4d0f8")
+    (echo-background "#ececec")
+    (echo-foreground "#202020")
+    ; Lighter mode lines and darker receding text than at first, for 4.5:1 throughout.
+    (mode-line-background "#d4d4d4")
+    (mode-line-inactive "#e4e4e4")
+    (dim "#5c5c5c")
+    (visual-state "#7f4a00")))

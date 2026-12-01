@@ -1,0 +1,7 @@
+/target
+compiled/
+# Outputs of run.sh and lock files: not committed (docs/experiments/embed-racket.md has
+# the numbers).
+/results/
+Cargo.lock
+flake.lock

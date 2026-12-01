@@ -1,0 +1,20 @@
+[package]
+name = "edom-tally"
+description = "The tally package: count words, over the package API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The package API, not the core (decision 0039; packages/api/tests/facade.rs).
+edom-api.workspace = true
+
+[dev-dependencies]
+# Tests drive the whole editor, so they may use the core directly.
+edom-core.workspace = true
+
+[lints]
+workspace = true

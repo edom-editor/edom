@@ -1,0 +1,7 @@
+/target
+# What run.sh writes (frames, timings) and lock files: not committed;
+# docs/experiments/style-spike.md has the numbers.
+/out/
+/results/
+Cargo.lock
+flake.lock

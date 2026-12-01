@@ -1,0 +1,30 @@
+# The features elisp-lite provides itself (`features` at start and the lazy ones), one per
+# line. An Elisp library's Package-Requires: naming one of them needs nothing fetched
+# (decision 0104). Read by the core (core/src/package/use_package.rs, include_str!) and
+# checked against elisp-lite by lisp/elisp-lite/tests/builtin-features-test.rkt.
+cl
+cl-extra
+cl-lib
+cl-macs
+cl-seq
+derived
+easy-mmode
+elisp-lite
+emacs
+ert
+ert-x
+gv
+inline
+let-alist
+macroexp
+map
+nadvice
+pcase
+pp
+ring
+rx
+seq
+subr-x
+thingatpt
+time-date
+ucs-normalize

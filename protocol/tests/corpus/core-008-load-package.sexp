@@ -1,0 +1,1 @@
+(load-package (name "foo") (dir "/data/packages/foo/0123abcd") (main "foo.rkt") (files ("foo.rkt" "abababababababababababababababababababababababababababababababab") ("lib/x.rkt" "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")) (grants ("net" "api.example.com")))

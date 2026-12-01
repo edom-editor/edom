@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture asks</title></head>
+<body>
+<h1>A page that asks</h1>
+<p>
+  <button id="alert" onclick="alert('Your session\nends soon'); out.textContent = 'alert done'">Alert</button>
+  <button id="confirm" onclick="out.textContent = 'confirm ' + confirm('Transfer 100?')">Confirm</button>
+  <button id="prompt" onclick="out.textContent = 'prompt ' + prompt('Your name?', 'Ann')">Prompt</button>
+  <button id="camera" onclick="if (!navigator.mediaDevices) { out.textContent = 'camera none'; }
+    else navigator.mediaDevices.getUserMedia({ video: true }).then(
+      () => { out.textContent = 'camera granted'; },
+      (error) => { out.textContent = 'camera refused ' + error.name; })">Camera</button>
+  <button id="notify" onclick="out.textContent = 'notifications asked';
+    Notification.requestPermission().then(
+    (answer) => { out.textContent = 'notifications ' + answer; })">Notify</button>
+  <input type="file" id="file" onchange="out.textContent = 'file ' + this.files.length + ' ' +
+    (this.files[0] ? this.files[0].name : '')">
+</p>
+<p id="out">nothing yet</p>
+<p>Notifications: <span id="notifications"></span>.</p>
+<script>
+  const out = document.getElementById('out');
+  window.addEventListener('error', (event) => { out.textContent = 'error ' + event.message; });
+  document.getElementById('notifications').textContent =
+    typeof Notification === 'undefined' ? 'none' : 'permission ' + Notification.permission;
+</script>
+</body>
+</html>

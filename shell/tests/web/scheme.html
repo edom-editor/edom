@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>scheme unknown</title>
+</head>
+<body>
+<p>What the page is told of the colour scheme: its title says.</p>
+<script>
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const show = () => { document.title = 'scheme ' + (dark.matches ? 'dark' : 'light'); };
+show();
+dark.addEventListener('change', show);
+</script>
+</body>
+</html>

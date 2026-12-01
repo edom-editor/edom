@@ -1,0 +1,49 @@
+# Standalone experiment; not a workspace member (the root Cargo.toml excludes experiments/).
+[package]
+name = "style-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+# Option 2: Blitz's DOM (Stylo + Taffy + Parley inside), HTML parser and painter.
+# `floats` is needed because our own `taffy` dependency below turns on taffy's `float_layout`
+# feature, which adds fields to `taffy::Style` that `stylo_taffy` only fills with its `floats`
+# feature (see the write-up, "What did not work").
+blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["system-fonts", "custom-widget", "floats"] }
+blitz-html = { version = "=0.3.0-beta.4", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.4", default-features = false, features = ["custom-widget"] }
+blitz-traits = { version = "=0.3.0-beta.4", default-features = false }
+anyrender = "0.14"
+anyrender_vello = "0.15"
+# Option 1: Stylo on our own node type. Same versions blitz-dom 0.3.0-beta.4 resolves to, so
+# nothing is built twice.
+stylo = "0.22"
+style_dom = { package = "stylo_dom", version = "0.22" }
+stylo_traits = "0.22"
+stylo_atoms = "0.22"
+stylo_static_prefs = "0.22"
+stylo_taffy = { version = "=0.3.0-beta.4", features = ["floats"] }
+selectors = "0.41"
+cssparser = "0.38"
+markup5ever = "0.40"
+html5ever = "0.40"
+markup5ever_rcdom = "0.40"
+url = "2"
+euclid = "0.22"
+app_units = "0.7"
+atomic_refcell = "0.1"
+# Layout, text and drawing. vello 0.11 and parley 0.12 are what the released Blitz crates use;
+# the workspace is on vello 0.12 and parley 0.13 (see the write-up).
+taffy = "0.15"
+parley = "0.12"
+vello = "0.11"
+wgpu = { version = "30", default-features = false, features = ["metal", "wgsl", "std"] }
+pollster = "0.4"
+ropey = "1"
+png = "0.17"
+
+[profile.release]
+debug = 1

@@ -1,0 +1,64 @@
+edom is under the BSD Zero Clause License (LICENSE).
+
+THIRD-PARTY-LICENSES lists the software the binaries contain and reproduces its licence
+texts. This file has the credits and source pointers that are not licence texts.
+
+
+Brand artwork (docs/brand/, the application icon)
+
+The letters of the logo are the outlines of Noto Sans Phoenician by Google, used under the
+SIL Open Font License, Version 1.1 (https://openfontlicense.org), with a round stroke
+added, drawn as SVG paths. No font file is included in edom. Noto is a trademark of Google
+LLC.
+
+
+Mozilla Public License 2.0 components
+
+edom's binaries contain these crates, unmodified, under the Mozilla Public License 2.0
+(https://mozilla.org/MPL/2.0/; the text is in THIRD-PARTY-LICENSES):
+
+  stylo, stylo_atoms, stylo_derive, stylo_dom, stylo_static_prefs, stylo_traits 0.22.0,
+  selectors 0.41.0, to_shmem 0.6.0, to_shmem_derive 0.2.0
+      source: https://crates.io/crates/stylo (and the crates of the same names),
+      developed at https://github.com/servo/stylo
+  cssparser 0.38.0, cssparser-macros 0.7.1
+      source: https://crates.io/crates/cssparser, https://github.com/servo/rust-cssparser
+  app_units 0.7.8
+      source: https://crates.io/crates/app_units, https://github.com/servo/app_units
+  uluru 3.1.0
+      source: https://crates.io/crates/uluru, https://github.com/servo/uluru
+  dtoa-short 0.3.5
+      source: https://crates.io/crates/dtoa-short, https://github.com/upsuper/dtoa-short
+  stylo_taffy 0.3.0-beta.4 (MIT OR Apache-2.0 OR MPL-2.0)
+      source: https://crates.io/crates/stylo_taffy, https://github.com/dioxuslabs/blitz
+
+The exact versions are those of Cargo.lock; `cargo vendor` in a checkout of edom fetches
+their source as built.
+
+
+libghostty-vt
+
+The terminal state is Ghostty's libghostty-vt (MIT, https://ghostty.org), built from its
+release tarballs by nix/libghostty-vt.nix, with the Zig packages it vendors (simdutf,
+Highway, Wuffs, uucode).
+
+
+Colour palettes
+
+The built-in themes dracula and challenger-deep use the colour palettes of Dracula
+(https://draculatheme.com, MIT, (c) 2023 Dracula Theme) and Challenger Deep
+(https://challenger-deep-theme.github.io, MIT, (c) 2014 MaxSt); their licence texts are in
+THIRD-PARTY-LICENSES and licenses/.
+
+
+Emacs compatibility and the packages named after Emacs packages
+
+edom's Elisp library (lisp/elisp-lite/) and its packages (packages/: magit, majutsu, agda,
+marginalia, envrc, wgrep, jinx, dired, lsp and the others) are independent implementations
+of documented interfaces: the GNU Emacs Lisp Reference Manual, the packages' manuals, and
+behaviour observed from the outside. They contain no code from GNU Emacs or from the
+packages they are named after; the names of commands, variables, keys and menus are kept
+so that what users and Lisp code know carries over. edom is not affiliated with or
+endorsed by the GNU Project, the Free Software Foundation, or the authors of those
+packages. GNU Emacs, its test suites and the third-party Lisp libraries the test suites
+load (third_party/) are fetched separately and are not part of edom.

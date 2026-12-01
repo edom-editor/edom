@@ -1,0 +1,1 @@
+(define-derived-mode (id 6) (name "notes-mode") (parent "text-mode") (doc "Notes.\nTwo lines.") (mode-name "Notes") (layer "notes-mode-map") (source "/home/me/init.rkt" 12) (package "init.rkt") (body #t))

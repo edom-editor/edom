@@ -1,0 +1,25 @@
+[package]
+name = "edom-dist"
+description = "An app's list of native packages: the core's own (remote-control) and those a distribution names, registered with an editor in one call"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+edom-core.workspace = true
+# The facade, to hand the packages to the core (`edom_api::host`).
+edom-api.workspace = true
+# The core's own package, the switch for edom-ctl's socket (design §8.1).
+edom-remote-control.workspace = true
+
+[dev-dependencies]
+# What the tests share (decision 0153).
+edom-test-support = { workspace = true, features = ["editor"] }
+# The fixture package (design §8.4).
+edom-tally.workspace = true
+
+[lints]
+workspace = true

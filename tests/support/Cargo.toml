@@ -1,0 +1,20 @@
+[package]
+name = "edom-test-support"
+description = "What the tests share: the checkout they run in, programs beside the test binary, skips, waits, editors and keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[features]
+# The editor helpers (keys, type_str, wait_until, EditorBuilder). Off for the crates below
+# the core (protocol, terminal), whose tests need none of it.
+editor = ["dep:edom-core"]
+
+[dependencies]
+edom-core = { workspace = true, optional = true }
+
+[lints]
+workspace = true

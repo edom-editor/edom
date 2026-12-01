@@ -1,0 +1,10 @@
+(edom-undo-history
+ (version 1)
+ (path "/home/me/proj/notes.txt")
+ (hash "676642cccb0f26d4")
+ (length 23)
+ (current 1)
+ (step (parent 0) (time 0) (redo 1))
+ (step (parent 0) (time 1800000000) (redo 2) (txn (point 5 6) (insert 5 " ")) (txn (point 6 7) (insert 6 "o")) (txn (point 7 8) (insert 7 "n")) (txn (point 8 9) (insert 8 "e")))
+ (step (parent 1) (time 1800000000) (txn (point 9 10) (insert 9 " ")) (txn (point 10 11) (insert 10 "t")) (txn (point 11 12) (insert 11 "w")) (txn (point 12 13) (insert 12 "o")))
+)

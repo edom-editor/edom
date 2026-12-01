@@ -1,0 +1,17 @@
+[package]
+name = "edom-example-config"
+description = "An example init file's keys, bound from Rust, for tests that drive edom through them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+edom-core.workspace = true
+# The core's packages, and a distribution's list given to `editor_with` (decision 0182).
+edom-dist.workspace = true
+
+[lints]
+workspace = true

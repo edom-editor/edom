@@ -1,0 +1,18 @@
+; edom-dark: the first dark theme (decision 0019), a rose-tinted near black with pale pink
+; text and a rose cursor. Its syntax faces are the defaults of a dark theme.
+;
+; 0BSD like the rest of edom.
+(theme "edom-dark"
+  (kind dark)
+  (doc "The first dark theme: a rose-tinted near black with pale pink text.")
+  (colors
+    (line-number "#776b6e")
+    (line-number-current-line "#f08cae")
+    (background "#1c1417")
+    (foreground "#eddde0")
+    (cursor "#f08cae")
+    (cursor-text "#1c1417")
+    (selection "#4a2c3a")
+    (echo-background "#2a1e23")
+    (echo-foreground "#e6d3d7")
+    (mode-line-dim "#d2c2c6")))

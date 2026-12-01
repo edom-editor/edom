@@ -1,0 +1,28 @@
+[package]
+name = "edom-remote-control"
+description = "The remote-control package: the settings that turn on edom's control socket for tools outside it (edom-ctl, decision 0070), over the package API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[dependencies]
+# The package API, not the core (decision 0039; packages/api/tests/facade.rs).
+edom-api.workspace = true
+
+[dev-dependencies]
+# Tests drive the whole editor, so they may use the core directly.
+edom-core.workspace = true
+# The packages compiled into edom, for tests that drive edom as the app has it.
+edom-dist.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

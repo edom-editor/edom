@@ -1,0 +1,4 @@
+# edom: what the owner granted Lisp packages (list-grants, revoke-grant). Written by edom.
+process	init.rkt	curl
+net	jot	example.org
+file	jot	/home/me/proj/sub dir

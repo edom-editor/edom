@@ -1,0 +1,1 @@
+(read-from-minibuffer (id 8) (invoke 9) (prompt "Q: ") (initial "λ") (candidates ("a" ("b" "n"))) (require-match #t) (history "my-history") (category "file") (kind y-or-n) (package "init.rkt") (dir "/tmp") (default "/tmp/x"))

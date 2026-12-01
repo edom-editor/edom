@@ -1,0 +1,1 @@
+(snap "1794726905602-3726507" 0 (o 6 "body") (o 1 "h1") "The second page" c (o 3 "p") "Nothing moves here. " (o 2 "a" "href" "http://127.0.0.1:60824/index.html") "Back to the first page" c "." c (o 5 "p") (o 4 "a" "id" "blank" "href" "http://127.0.0.1:60824/two.html?again") "This link asks for a new window" c "." c c)

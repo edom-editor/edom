@@ -1,0 +1,49 @@
+[package]
+name = "petra"
+description = "The reusable engine: session, rendering and the front-end facade, with no window system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[dependencies]
+edom-protocol.workspace = true
+edom-core.workspace = true
+edom-style.workspace = true
+edom-lisp-host.workspace = true
+# Terminal grids: the plain-data GridSnapshot the terminal pass draws.
+edom-terminal.workspace = true
+# 2D renderer on wgpu.
+vello = "0.12"
+# GPU device, surface and readback. Metal only; must match the version vello uses.
+wgpu = { version = "30", default-features = false, features = ["metal", "wgsl", "std"] }
+# Text shaping and layout, with system font discovery and fallback.
+parley = "0.13"
+# Blocks on wgpu's async device setup.
+pollster = "1"
+# HTML parsing for `view-html`. The same markup5ever that Stylo uses; the rcdom crate is the
+# small reference tree html5ever parses into, which is then copied into the editor's tree.
+html5ever = "0.40"
+markup5ever_rcdom = "0.40"
+
+[dev-dependencies]
+# What the tests share (decision 0153).
+edom-test-support = { workspace = true, features = ["editor"] }
+# An example init file's keys, bound from Rust (decision 0127).
+edom-example-config.workspace = true
+# The package API, to call the packages' own methods on the editor (`edom_api::host`).
+edom-api.workspace = true
+# The core's own packages, for tests that drive edom as its own binary has it
+# (decision 0182).
+edom-dist.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

@@ -1,0 +1,114 @@
+/* Defaults for HTML documents shown in edom: a small user-agent stylesheet.
+ *
+ * Stylo ships none. This covers the elements a static page of text uses; what is missing
+ * falls back to an inline box. List markers and image placeholders are text the parser
+ * puts into the tree (`marker` elements, the text of an `img`). Tables are rows of cells
+ * side by side without aligned columns, and form controls are not drawn (see
+ * docs/design/decisions/browsing.md).
+ */
+
+html, body, div, p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, pre, blockquote,
+section, article, aside, header, footer, nav, main, figure, figcaption, address, hr,
+form, fieldset, table, thead, tbody, tfoot, caption, details, summary {
+  display: block;
+}
+
+/* A table without a table layout: each row is a flex row, so cells sit side by side, but
+ * a column is only as wide as its cell in that row. */
+tr {
+  display: flex;
+  gap: 16px;
+}
+
+td, th {
+  display: block;
+  padding: 1px;
+}
+
+table {
+  margin: 1em 0;
+}
+
+head, style, script, title, meta, link, template, noscript, [hidden] {
+  display: none;
+}
+
+html {
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  color: #000000;
+  background-color: #ffffff;
+}
+
+body {
+  margin: 8px;
+}
+
+h1 { font-size: 2em; margin: 0.67em 0; font-weight: bold; }
+h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: bold; }
+h3 { font-size: 1.17em; margin: 1em 0; font-weight: bold; }
+h4 { margin: 1.33em 0; font-weight: bold; }
+h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: bold; }
+h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: bold; }
+
+p, dl, ul, ol, pre, blockquote, figure {
+  margin: 1em 0;
+}
+
+ul, ol {
+  padding-left: 24px;
+}
+
+li ul, li ol {
+  margin: 0;
+}
+
+/* The bullet or number of a list item, which the parser writes as text. */
+marker {
+  color: #555555;
+}
+
+/* An image is shown as its alternative text in brackets. */
+img {
+  color: #666666;
+  font-style: italic;
+}
+
+dd, blockquote, figure {
+  margin-left: 40px;
+  margin-right: 40px;
+}
+
+b, strong, th {
+  font-weight: bold;
+}
+
+i, em, cite, var, dfn, address {
+  font-style: italic;
+}
+
+a:link {
+  color: #0000ee;
+  text-decoration: underline;
+}
+
+u, ins {
+  text-decoration: underline;
+}
+
+pre, code, kbd, samp, tt {
+  font-family: Menlo, "SF Mono", Monaco, monospace;
+}
+
+pre {
+  white-space: pre;
+}
+
+small {
+  font-size: 0.83em;
+}
+
+hr {
+  border-top: 1px solid #808080;
+  margin: 8px 0;
+}

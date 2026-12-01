@@ -1,0 +1,4 @@
+;; What the owner picked from lists (decision 0049). Written by edom.
+(edom-picks (version 1) (seq 4)
+  (list "M-x" ("find-file" 3 1800000000 2) ("save-buffer" 2 1800000000 1))
+  (list "buffers" ("notes \"λ\".txt" 4 1800000000 1)))

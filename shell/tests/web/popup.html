@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fixture popup</title></head>
+<body>
+<h1>A window a page opened</h1>
+<p id="opener">no opener</p>
+<p><button id="close" onclick="window.close()">Done</button></p>
+<script>
+  if (window.opener) {
+    document.getElementById('opener').textContent = 'has an opener';
+    window.opener.postMessage('paid', '*');
+  }
+</script>
+</body>
+</html>

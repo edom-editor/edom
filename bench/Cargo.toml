@@ -1,0 +1,21 @@
+[package]
+name = "edom-bench"
+description = "Latency and GC-pause harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+edom-protocol.workspace = true
+edom-core.workspace = true
+edom-lisp-host.workspace = true
+# The packages compiled in: the bench makes its sessions as the app does.
+edom-dist.workspace = true
+petra.workspace = true
+
+[lints]
+workspace = true

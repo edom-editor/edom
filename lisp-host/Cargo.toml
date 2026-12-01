@@ -1,0 +1,28 @@
+[package]
+name = "edom-lisp-host"
+description = "Runs and talks to the Lisp runtime process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+# One test binary for all of tests/ (tests/all.rs, decision 0153).
+autotests = false
+
+[dependencies]
+edom-protocol.workspace = true
+edom-core.workspace = true
+# The binding a runtime's requests reach the core through (decision 0189).
+edom-api.workspace = true
+
+[dev-dependencies]
+# What the tests share (decision 0153).
+edom-test-support = { workspace = true, features = ["editor"] }
+
+[lints]
+workspace = true
+
+[[test]]
+name = "all"
+path = "tests/all.rs"

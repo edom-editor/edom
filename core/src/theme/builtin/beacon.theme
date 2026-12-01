@@ -1,0 +1,78 @@
+; beacon: The high-contrast theme, for bright rooms, projectors and tired eyes. Every text
+; colour reaches AAA (7:1); thick black rules mark the mode line and the panels.
+;
+; edom's own palette (decision 0033); 0BSD like the rest of edom.
+(theme "beacon"
+  (kind light)
+  (doc "High contrast: black on white, every colour at 7:1 or more, thick rules.")
+  (colors
+    (line-number "#595959")
+    (line-number-current-line "#000000")
+    (background "#ffffff")
+    (foreground "#000000")
+    (cursor "#0030d0")
+    (cursor-text "#ffffff")
+    (selection "#ffe14d")
+    (echo-background "#f2f2f2")
+    (echo-foreground "#000000")
+    (mode-line-background "#e2e2e2")
+    (mode-line-foreground "#000000")
+    (mode-line-inactive "#f2f2f2")
+    (mode-line-inactive-foreground "#333333")
+    (dim "#3a3a3a")
+    (mode-line-dim "#262626")
+    (popup-background "#f2f2f2")
+    (accent-tint "#ffe14d")
+    (accent-text "#000000")
+    (state-text "#ffffff")
+    (insert-state "#005a00")
+    (visual-state "#7a3000")
+    (amber "#5a3a00")
+    (error "#8a0000")
+    (success "#004a00")
+    (warning "#8a0000")
+    (link "#0000cc")
+    (diff-added "#005a00")
+    (diff-removed "#9a0000")
+    (diff-changed "#0030d0")
+    (heading "#4b0082")
+    (bookmark "#00507a")
+    (spell "#d00000")
+    (info "#0030d0")
+    (match "#9fe8ff")
+    (margin "#f4f4f4")
+    (divider "#000000")
+    (border "#000000")
+    (key "#0030d0"))
+  (faces
+    (keyword "#6a00a8" bold)
+    (string "#005a00")
+    (comment "#4a4a4a")
+    (type "#00537a")
+    (function "#0033b3")
+    (constant "#883900")
+    (number "#883900")
+    (operator "#000000")
+    (punctuation "#262626")
+    (variable-builtin "#9c0040")
+    (attribute "#5a4a00")
+    (heading "#000000" bold)
+    (builtin "#4b0082")
+    (escape "#883900")
+    (link "#0000cc")
+    (raw "#005a00")
+    (emphasis "#000000" italic)
+    (strong "#000000" bold)
+    (docstring "#404040")
+    (property "#1a1a1a"))
+  (terminal
+    "#000000" "#9a0000" "#005a00" "#5a4a00" "#0030d0" "#7a0080" "#00507a" "#d0d0d0"
+    "#555555" "#b00000" "#006600" "#6a5000" "#0000ff" "#8a0090" "#005e7e" "#f0f0f0")
+  (cursor-glow #f)
+  (spell-underline line)
+  (css "modeline { height: calc(var(--line) + 2 * var(--gap)); border-top: calc(2 * var(--gap)) solid var(--foreground); }
+       modeline.inactive { border-top-color: var(--dim); }
+       modeline > state, modeline > .name { font-weight: bold; }
+       divider { width: calc(2 * var(--gap)); background-color: var(--divider); }
+       whichkey { border-top: calc(2 * var(--gap)) solid var(--foreground); }
+       minibuffer { border-top: calc(2 * var(--gap)) solid var(--foreground); }"))

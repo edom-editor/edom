@@ -1,0 +1,1 @@
+(define-package (id 5) (name "string-inflection") (kind elisp) (version "1.0.16") (description "underscore -> UPCASE -> CamelCase conversion of names") (depends "dash" "s") (source "third_party/string-inflection/string-inflection.el"))

@@ -1,0 +1,44 @@
+[package]
+name = "edom-style"
+description = "CSS for the edom tree: Stylo behind a narrow interface, with plain computed styles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Only for the tree type the styles are resolved over. The core does not depend on this crate.
+edom-core.workspace = true
+# Servo's style engine (the one Firefox uses): CSS parsing, selector matching, the cascade,
+# inheritance, custom properties, incremental restyle. Its build script runs python3.
+# 0.22 is the version the newest released stylo_taffy (0.3.0-beta.4) is built against; a
+# process can hold only one Stylo (it declares `links`).
+stylo = "0.22"
+style_dom = { package = "stylo_dom", version = "0.22" }
+style_traits = { package = "stylo_traits", version = "0.22" }
+selectors = "0.41"
+# Stylo's element names are markup5ever atoms.
+markup5ever = "0.40"
+url = "2"
+euclid = "0.22"
+app_units = "0.7"
+# Computed values to Taffy's layout style. Pinned exactly, as its authors pin it. `floats`
+# is needed because depending on taffy with its default features turns on `float_layout`,
+# which adds fields to `taffy::Style` that stylo_taffy only fills with this feature.
+stylo_taffy = { version = "=0.3.0-beta.4", features = ["floats"] }
+# Box layout. Its style struct is part of this crate's computed style.
+taffy = "0.15"
+
+# This is the one crate in the workspace that may use `unsafe`: Stylo's element trait has
+# `unsafe fn`s that an implementation must repeat, and Stylo requires a one-word element
+# handle and shared access to per-element data during a traversal. `deny` (not the
+# workspace's `forbid`) so that `src/glue.rs`, and only it, can allow it.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "deny"

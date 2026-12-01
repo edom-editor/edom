@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Fixture one</title>
+<style>
+  body { font: 16px/1.5 -apple-system, sans-serif; margin: 2em; }
+  nav a { margin-right: 1em; }
+  .hidden { display: none; }
+  #spacer { height: 3000px; background: linear-gradient(#fff, #cde); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fixture one</h1>
+  <nav aria-label="Pages">
+    <a id="to-two" href="two.html">Second page</a>
+    <a id="to-form" href="form.html">The form</a>
+    <a id="to-spa" href="spa.html">The app</a>
+  </nav>
+</header>
+<main>
+  <h2>Static text</h2>
+  <p>This paragraph is in the <b>source</b> of the page, with an <i>inline</i> wrapper.</p>
+  <div><span>A div with inline content only.</span></div>
+  <h2>Made by script</h2>
+  <ul id="list"><li>first item</li></ul>
+  <p><button id="add" type="button">Add an item</button>
+     <button id="reveal" type="button">Reveal</button></p>
+  <p id="secret" class="hidden">Revealed by a class change.</p>
+  <p id="late"></p>
+  <div id="spacer"></div>
+  <h2 id="bottom">The bottom</h2>
+  <p>Text at the very end of the page.</p>
+</main>
+<script>
+  let count = 1;
+  document.getElementById('add').addEventListener('click', () => {
+    count += 1;
+    const item = document.createElement('li');
+    item.textContent = 'item number ' + count;
+    document.getElementById('list').appendChild(item);
+  });
+  document.getElementById('reveal').addEventListener('click', () => {
+    document.getElementById('secret').classList.remove('hidden');
+  });
+  setTimeout(() => {
+    document.getElementById('late').textContent = 'This text arrived after the page loaded.';
+  }, 300);
+</script>
+</body>
+</html>

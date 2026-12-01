@@ -1,0 +1,1 @@
+(ops (id 41) (invoke ()) (buffer 1) (base 17) (list (insert-node 4 0 (element "p" (("class" "note")) (text "see ") (element "b" () (text "this")))) (insert-node (new 0) () (text "!")) (set-attr (new 0) "id" "n") (set-attr 9 "hidden" ()) (move-node 9 (new 0) ()) (move-node 9 4 2) (remove-node 9) (set-position 12 3)))
