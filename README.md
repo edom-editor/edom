@@ -61,6 +61,35 @@ bound it, as for any key in any buffer.
 Each clip is recorded headless from the app itself; the box at the bottom right shows the
 keys pressed.
 
+### What edom is for
+
+**Terminal output into a web form**: a page beside a terminal; the output is selected with
+evil, yanked, and pasted into the page's text area through an edom buffer (`C-g`).
+
+![Terminal output into a web form](docs/images/demo/00-combo-1-terminal-to-form.gif)
+
+**Search, edit, write back**: live ripgrep across the project, the results exported to a
+buffer, one substitution across files, and every file written back.
+
+![Search, edit and write back](docs/images/demo/00-combo-2-search-edit-write.gif)
+
+**One help everywhere**: `C-h k` on a key in a web page, a terminal and magit, each naming
+its command, effect class and source.
+
+![One help everywhere](docs/images/demo/00-combo-3-help-everywhere.gif)
+
+**A workspace per project**: magit and a terminal side by side in a new workspace, then away
+and back with everything as it was.
+
+![A workspace per project](docs/images/demo/00-combo-7-project-workspace.gif)
+
+**A package under its grants**: edom asks before it trusts a package and says what it may
+run; then its keys work, and help names the package.
+
+![A package under its grants](docs/images/demo/00-combo-package-trust.gif)
+
+### Features one at a time
+
 **Editing**: open a file, change a word with evil, repeat it, undo.
 
 ![Editing](docs/images/demo/01-editing.gif)
@@ -69,7 +98,7 @@ keys pressed.
 
 ![Finding](docs/images/demo/02-finding.gif)
 
-**Help**: what a key does, its effect class and where it is defined.
+**Help**: what a key does and where it is defined.
 
 ![Help](docs/images/demo/03-help.gif)
 
@@ -78,11 +107,15 @@ keys pressed.
 ![Terminals, part 1](docs/images/demo/04-terminals-1.gif)
 ![Terminals, part 2](docs/images/demo/04-terminals-2.gif)
 
-**Browsing**: link hints, the next heading, and `C-h k` on a page's key; then a page's
-text field edited in an edom buffer with `C-g` and written back.
+**Browsing**: link hints, the next heading and `C-h k` on a page's key; a page's text field
+edited in an edom buffer with `C-g` and written back.
 
 ![Browsing](docs/images/demo/05-browsing-1.gif)
 ![Editing a form field in a buffer](docs/images/demo/05-browsing-2-form.gif)
+
+**Bookmarks**: pages bookmarked, jumped between by completion, and listed.
+
+![Bookmarks](docs/images/demo/11-bookmarks.gif)
 
 **Git**: magit's status, staging a hunk, the commit menu.
 
@@ -96,6 +129,11 @@ text field edited in an edom buffer with `C-g` and written back.
 
 ![Lisp, part 1](docs/images/demo/08-lisp-1.gif)
 ![Lisp, part 2](docs/images/demo/08-lisp-2.gif)
+
+**Agda**: Unicode by the input method, loading, goals, case split and filling holes.
+
+![Agda, part 1](docs/images/demo/09-agda-1.gif)
+![Agda, part 2](docs/images/demo/09-agda-2.gif)
 
 ## What works today
 
