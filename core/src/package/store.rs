@@ -221,6 +221,19 @@ pub struct Content {
 
 /// The content of the checkout at `dir` ([`Content`]), or why it may not be a package's.
 pub fn content_of(dir: &Path) -> Result<Content, String> {
+    content_without(dir, &|_| false)
+}
+
+/// Whether `dir` is one a program marked as its cache (`CACHEDIR.TAG`), as cargo marks its
+/// `target`.
+fn is_cache(dir: &Path) -> bool {
+    std::fs::read(dir.join("CACHEDIR.TAG"))
+        .is_ok_and(|tag| tag.starts_with(b"Signature: 8a477f597d28d172789f06886806bc55"))
+}
+
+/// [`content_of`] `dir`, but for the directories `skip` names: no file of them is of the
+/// package, so none is loaded.
+fn content_without(dir: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<Content, String> {
     let mut files = BTreeMap::new();
     let mut bytes = 0u64;
     let mut stack = vec![PathBuf::new()];
@@ -246,7 +259,9 @@ pub fn content_of(dir: &Path) -> Result<Content, String> {
                     path.display()
                 ));
             } else if kind.is_dir() {
-                stack.push(path);
+                if !skip(&dir.join(&path)) {
+                    stack.push(path);
+                }
             } else if kind.is_file() {
                 // Counted and sized before it is read, and read no further than the room
                 // left, so a checkout costs at most MAX_BYTES of memory
@@ -1607,7 +1622,7 @@ pub fn local_content(dir: &Path, progress: &Progress) -> Result<Fetched, String>
         return Err(format!("#:load-path {} is not a directory", dir.display()));
     }
     progress(&format!("reading {}", dir.display()));
-    let content = content_of(dir)?;
+    let content = content_without(dir, &is_cache)?;
     Ok(Fetched {
         commit: LOCAL.to_owned(),
         dir: dir.to_owned(),
@@ -1748,6 +1763,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let why = refused.unwrap_err();
         assert!(why.contains("more than"), "{why}");
+    }
+
+    /// What cargo built in a package's directory is not of the package: neither its size
+    /// nor its files count, and only a directory marked as a cache is left out.
+    // spec: packages-system/packages#R53
+    #[test]
+    fn a_local_packages_build_directory_is_not_of_it() {
+        let dir = std::env::temp_dir().join(format!("edom-store-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("target/debug")).unwrap();
+        std::fs::write(dir.join("main.rkt"), "#lang control\n").unwrap();
+        let clean = |dir: &Path| local_content(dir, &(Arc::new(|_: &str| {}) as Progress));
+        std::fs::File::create(dir.join("target/debug/big"))
+            .unwrap()
+            .set_len(MAX_BYTES + 1)
+            .unwrap();
+        assert!(clean(&dir).unwrap_err().contains("more than"));
+        let tag = "Signature: 8a477f597d28d172789f06886806bc55\n# made by cargo\n";
+        std::fs::write(dir.join("target/CACHEDIR.TAG"), tag).unwrap();
+        let content = clean(&dir).unwrap().content;
+        let _ = std::fs::remove_dir_all(&dir);
+        let files: Vec<&str> = content.files.iter().map(|(f, _)| f.as_str()).collect();
+        assert_eq!(files, ["main.rkt"]);
     }
 
     /// The store's git runs apart from the owner's git: no hooks, no remote helpers, no

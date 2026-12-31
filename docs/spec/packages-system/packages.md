@@ -496,7 +496,10 @@ The method lists above name the main members; the files are normative.
   (no `/` before the colon, P non-empty) as written; anything else refused.
 - **R53.** A `#:load-path` package MUST be read without git and without the lock, as a
   directory (`#:load-path DIR is not a directory` otherwise), its content computed at every
-  fetch (every start, `package-update`, `package-install`), with the commit `local`; it has
+  fetch (every start, `package-update`, `package-install`), with the commit `local`. A
+  directory in it marked as a cache (a `CACHEDIR.TAG` with the standard signature, as
+  cargo's `target`) is not of the package: its files MUST count neither for the size nor
+  for the content, and none of them is loaded. It has
   no versions (`package-rollback` fails, R76).
 
 ### 4.9 use-package: content and trust
@@ -1155,7 +1158,7 @@ Test paths: Rust `file::test_name`; rackunit `file::"test-case"`.
 | R50 | `core/src/package/store.rs::names_pins_and_commits` (the 100-byte bound unchecked) |
 | R51 | `core/src/package/store.rs::names_pins_and_commits` |
 | R52 | `core/src/package/store.rs::sources_are_read_and_dangerous_ones_refused` |
-| R53 | `core/tests/use_package_keywords.rs::a_load_path_is_read_as_it_is_and_trusted_by_its_content` |
+| R53 | `core/tests/use_package_keywords.rs::a_load_path_is_read_as_it_is_and_trusted_by_its_content`, `core/src/package/store.rs::a_local_packages_build_directory_is_not_of_it` |
 | R54 | unchecked (links, sizes, names) |
 | R55 | `core/tests/use_package.rs::trust_is_pinned_to_the_content` (the exact listing format unchecked) |
 | R56 | `core/tests/use_package.rs::nothing_runs_before_the_owner_trusts_it_and_only_a_typed_key_does` |

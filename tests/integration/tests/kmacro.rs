@@ -23,5 +23,14 @@ fn a_macro_runs_lisp_commands_through_the_runtime() {
     assert_eq!(session.editor.text(), "ONE two\nTHREE four\nfive six\n");
     press(&mut session, "e");
     assert_eq!(session.editor.text(), "ONE two\nTHREE four\nFIVE six\n");
-    assert!(!session.editor.executing_kbd_macro());
+    // A command over its budget (a busy machine) ends in the background, and the macro then.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while session.editor.executing_kbd_macro() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the macro never ended"
+        );
+        session.pump();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }

@@ -329,3 +329,18 @@ Same format as `../decisions.md`. All dated 2026-11-13/14.
 - **Alternatives:** a `define-error` on the surface (not needed for Emacs's symbols; can
   come later; `signal` is there, D-19); one match data, as Emacs's (simple, but leaks what the owner
   matched, strings included, to any package).
+
+## D-21 A local package's build directory is not of the package
+
+- **Date:** 2026-12-31
+- **Context:** a package read with `#:load-path` whose Rust tests had run held cargo's
+  `target`, over the 64 MiB a package may have, so it was refused, with one message that is
+  soon gone, and its commands were missing. A smaller `target` would have asked for trust
+  again after every build.
+- **Decision:** a directory marked with `CACHEDIR.TAG` is left out of a local package's
+  content (packages R53). Only files of the content are ever loaded, so nothing in it runs.
+  A fetched package is read whole, as before.
+- **Alternatives:** what `.gitignore` names (a parser or a run of git at every start, and
+  a file could hide itself from the question); a directory named `target` (a package may
+  have one).
+- **Tested:** `core/src/package/store.rs::a_local_packages_build_directory_is_not_of_it`.
