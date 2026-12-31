@@ -473,7 +473,12 @@ fn a_click_in_a_terminals_scrollback_is_on_what_is_seen_there() {
         &mut engine,
         "i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo row$i; done",
     );
-    assert!(until(&mut engine, |e| has_line(e, term, "row200")));
+    // All of it: a burst's scrollback is taken a little after its last lines.
+    assert!(until(&mut engine, |e| (1..=200).all(|i| has_line(
+        e,
+        term,
+        &format!("row{i}")
+    ))));
     engine.key(KeyChord::named(NamedKey::Escape));
     frame(&mut engine);
     engine.key(KeyChord::ctrl('u'));
@@ -485,8 +490,8 @@ fn a_click_in_a_terminals_scrollback_is_on_what_is_seen_there() {
     let leaf = engine.editor().buffer(term).unwrap();
     let line = leaf.line_of(leaf.point());
     let shown = leaf.text().lines().nth(line).unwrap_or("").to_owned();
-    assert_eq!(leaf.point() - leaf.line_start(line), 3);
-    assert!(shown.starts_with("row"), "{shown} (live from {top:?})");
+    assert!(shown.starts_with("row"), "{shown:?} (live from {top:?})");
+    assert_eq!(leaf.point() - leaf.line_start(line), 3, "{shown:?}");
     let position = engine
         .scroll_position(engine.editor().selected_window())
         .expect("a position");
