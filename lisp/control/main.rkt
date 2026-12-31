@@ -162,6 +162,8 @@
  progress-reporter-done
  read-string
  completing-read
+ minibuffer-contents
+ minibuffer-set-candidates
  y-or-n-p
  yes-or-no-p
  read-number
@@ -2347,6 +2349,29 @@
                      #:history (history-name 'completing-read history)
                      #:category (and category (format "~a" category))))
   (if (and (given default) (equal? answer "")) default answer))
+
+;; (minibuffer-contents): what is typed in the prompt this code opened, or #f when none of
+;; its own is open. Emacs's, but it never reads another's prompt or a password.
+(define (minibuffer-contents)
+  (define typed (in-own-prompt (lambda () (api:run-command "minibuffer-contents"))))
+  (and (string? typed) typed))
+
+;; What THUNK answers, or #f when the open prompt is another's: the core refuses that
+;; (spec/security/principals.md#R24).
+(define (in-own-prompt thunk)
+  (with-handlers ([(lambda (e) (and (exn:fail:edom? e)
+                                    (equal? (exn:fail:edom-kind e) "effect-denied")))
+                   (lambda (e) #f)])
+    (thunk)))
+
+;; (minibuffer-set-candidates CANDIDATES), edom's: make CANDIDATES (strings or (TEXT
+;; ANNOTATION) lists) those of the prompt this code opened, shown as they are and in their
+;; order: from then on this code matches them to what is typed. #f when no prompt of its own
+;; is open. Called from a timer the command set before it asked.
+(define (minibuffer-set-candidates candidates)
+  (unless (list? candidates)
+    (raise-argument-error 'minibuffer-set-candidates "a list of candidates" candidates))
+  (true? (in-own-prompt (lambda () (api:run-command "minibuffer-set-candidates" candidates)))))
 
 ;; (y-or-n-p PROMPT): #t for y, #f for n, which answer at once (Emacs's).
 (define (y-or-n-p prompt)

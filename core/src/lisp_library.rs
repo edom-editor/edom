@@ -27,7 +27,7 @@ use crate::diagnostics::Severity;
 use crate::editor::Editor;
 use crate::here;
 use crate::locations::{Location, Place};
-use crate::minibuffer::BAD_INPUT;
+use crate::minibuffer::{Candidate, BAD_INPUT};
 use crate::process::{Principal as ProcessPrincipal, ProcessCommand, ProcessErrorKind};
 
 /// The event a run's end is sent to the Lisp as: one handler of it, the function the
@@ -62,6 +62,8 @@ pub(crate) const LIBRARY_COMMANDS: &[&str] = &[
     "file-truename",
     "executable-find",
     "compile-goto-error",
+    "minibuffer-contents",
+    "minibuffer-set-candidates",
 ];
 
 /// The most runs a principal other than the owner has at once.
@@ -70,6 +72,8 @@ pub const RUNS_PER_PRINCIPAL_MAX: usize = 8;
 pub const RUN_SECONDS_MAX: i64 = 24 * 3600;
 /// The most locations one list keeps.
 pub const LOCATIONS_MAX: usize = 10_000;
+/// The most candidates the Lisp gives a prompt at once while it is open.
+pub const LIVE_CANDIDATES_MAX: usize = 1_000;
 /// The longest message of a location, in characters.
 pub const LOCATION_MESSAGE_MAX: usize = 2_000;
 /// The most lines of a location list buffer.
@@ -588,6 +592,42 @@ fn run(ed: &mut Editor, inv: &Invocation, name: &str) -> Result<Value, WireError
             let buffer = buffer_arg(ed, inv, 0)?;
             Ok(ed.buffer_file(buffer).map_or_else(Value::nil, path_value))
         }
+        "minibuffer-contents" => {
+            let reader = ed.library_guarded();
+            Ok(ed
+                .minibuffer_input_for(reader.as_deref())
+                .map_or_else(Value::nil, Value::Str))
+        }
+        "minibuffer-set-candidates" => {
+            let Some(Value::List(given)) = inv.args.first() else {
+                return Err(bad("minibuffer-set-candidates: CANDIDATES is a list"));
+            };
+            if given.len() > LIVE_CANDIDATES_MAX {
+                return Err(bad(format!(
+                    "minibuffer-set-candidates: at most {LIVE_CANDIDATES_MAX} candidates"
+                )));
+            }
+            let candidates = given
+                .iter()
+                .map(|c| match c {
+                    Value::Str(text) => Ok(Candidate::new(text.as_str())),
+                    Value::List(pair) => match pair.as_slice() {
+                        [Value::Str(text), Value::Str(annotation)] => {
+                            Ok(Candidate::annotated(text.as_str(), annotation.as_str()))
+                        }
+                        _ => Err(()),
+                    },
+                    _ => Err(()),
+                })
+                .collect::<Result<Vec<_>, ()>>()
+                .map_err(|()| {
+                    bad("minibuffer-set-candidates: a candidate is TEXT or (TEXT ANNOTATION)")
+                })?;
+            let reader = ed.library_guarded();
+            Ok(Value::Bool(
+                ed.minibuffer_set_live(reader.as_deref(), candidates),
+            ))
+        }
         "buffer-modified-p" => {
             let buffer = buffer_arg(ed, inv, 0)?;
             Ok(Value::Bool(ed.buf(buffer)?.is_modified()))
@@ -691,6 +731,8 @@ pub(crate) fn install(ed: &mut Editor) {
         ("file-local-variables-alist", Effect::Pure, "The file-local variables a buffer's text names (hack-local-variables), each (NAME VALUE)."),
         ("buffer-file-name", Effect::Pure, "The file a buffer visits on this machine, or nil."),
         ("buffer-modified-p", Effect::Pure, "Whether a buffer has changes not saved."),
+        ("minibuffer-contents", Effect::Pure, "What is typed in the open prompt, when the code that asks opened it and it is no secret; else nil."),
+        ("minibuffer-set-candidates", Effect::Local, "Make a list the candidates of the open prompt, when the code that asks opened it, as they are and in their order. Answers whether the prompt took them."),
         ("get-file-buffer", Effect::Pure, "The buffer that visits a file, or nil."),
         ("find-file-noselect", Effect::Local, "The buffer that visits a file, made if there is none; nothing shown."),
         ("file-truename", Effect::Pure, "A file's name with its links followed, as trust resolves it."),

@@ -362,6 +362,8 @@ and answers its value. BUFFER is an id or a name, the current buffer when not gi
 | `(get-file-buffer FILE)`, `(find-file-noselect FILE)` | a buffer or #f; a buffer | `get-file-buffer`, `find-file-noselect` |
 | `(file-truename FILE)` | a file name | `file-truename` |
 | `(executable-find COMMAND [REMOTE])` | a file name or #f | `executable-find` |
+| `(minibuffer-contents)` | the input of this code's open prompt, or #f | `minibuffer-contents` |
+| `(minibuffer-set-candidates CANDIDATES)` | whether its open prompt took them | `minibuffer-set-candidates` |
 | `(project-current [MAYBE-PROMPT DIRECTORY])`, `(project-root PROJECT)` | a project (its root, a directory name) or #f; the root | `project-current` |
 | `(trusted-or-ask DIRECTORY REASON [WHAT])` | #t or #f | `trusted-or-ask` |
 | `(display-buffer BUFFER [ACTION])`, `(pop-to-buffer BUFFER)` | #t | `display-buffer` |
@@ -1186,7 +1188,7 @@ each other.
   nil.
 - **R145** `define-function`'s parameters MUST take Emacs's `&optional` (each later
   parameter nil when not given) and `&rest` (one name, the last: the rest as a list).
-- **R146** A guarded package MAY run the native commands of R132 to R143, R147 and
+- **R146** A guarded package MAY run the native commands of R132 to R143, R147, R148 and
   `compile-goto-error` (beyond the commands that only edit, spec/security/principals.md
   R18): each holds it to its own runs, list and buffers as these rules say, and
   `find-file-noselect` to the files granted it.
@@ -1195,6 +1197,13 @@ each other.
   current buffer's default directory (its project's environment), or #f; COMMAND with a
   `/` finds nothing, REMOTE is ignored, and nothing is run or asked: running what it found
   is still held to the package's process power.
+- **R148** `minibuffer-contents` MUST answer the input of the open prompt, and
+  `minibuffer-set-candidates` MUST make its argument (at most 1,000 candidates, each TEXT or
+  `(TEXT ANNOTATION)`) the prompt's candidates, shown in their order whether or not they
+  match the input, a selection moved down staying on its candidate; both only when the
+  principal that asks opened the prompt (the owner's code: a prompt of the owner's). For
+  another principal's prompt, a question only the owner answers, a secret, and a prompt
+  whose candidates the core finds, both MUST answer nil and change nothing.
 
 ## 5. State and persistence
 
@@ -1441,6 +1450,7 @@ Of the fourth pass's (2026-11-22): R131 untested.
 | R139, R141, R142 | IT/lisp_builds.rs::a_buffer_says_its_locals_its_file_and_its_project |
 | R143, R146 | IT/lisp_builds.rs::compilation_start_runs_a_program_into_its_buffer_and_ends_in_a_function (`display-buffer`), IT/lisp_builds.rs::a_packages_locations_are_next_errors_and_its_list_visits_them (`pop-to-buffer`): each as a guarded package; `pdf-sync-forward` is checked by edom-latex's tests (its spec R40) |
 | R147 | IT/lisp_builds.rs::executable_find_answers_a_program_on_the_project_path_and_runs_nothing |
+| R148 | IT/lisp_builds.rs::a_package_gives_its_own_prompt_candidates_as_its_input_changes (another's prompt and a secret included; the bound of 1,000 untested) |
 | R144, R145 | CT "string-search finds a string without folding case; plist-get reads a property list", CT "define-function takes Emacs's &optional, nil when not given, and &rest" |
 
 ### Tests to tag

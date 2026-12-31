@@ -271,3 +271,21 @@ marginalia annotations, and `evil-want-minibuffer`.
   stripping combining marks (matches `cafe` for `café`, which NFC does not).
 - **Tested:** `core/src/matching.rs::tests::a_composed_input_matches_a_decomposed_name`,
   `packages/jinx/src/lib.rs::tests::a_personal_word_is_one_word_in_either_unicode_form`.
+
+## MB-0011 A Lisp package matches its own prompt's candidates as the input changes
+
+- **Date:** 2026-12-31
+- **Context:** a native package could replace an open prompt's candidates
+  (`minibuffer_replace_candidates`) and a picker matches its own; a Lisp package could only
+  give a list before the prompt opened. A search whose results come from the network (a
+  music service's catalogue) needs both the input and the list while the prompt is open.
+- **Decision:** two functions of the control Lisp, `minibuffer-contents` (Emacs's) and
+  `minibuffer-set-candidates` (edom's), native commands on the library's list, so nothing in
+  the protocol changes. They reach only a prompt the asking principal opened, never a secret.
+  Once a package has given candidates the core no longer matches them: the order and what is
+  shown are the package's. The package looks at the input from a timer, which also spares
+  the network a request for every key.
+- **Alternatives:** a function as `completing-read`'s collection, as Emacs has: it answers
+  at once, where a search answers later, so results would still need a way in; a hook on
+  the prompt's input: a run of the Lisp for every key.
+- **Tested:** `tests/integration/tests/lisp_builds.rs::a_package_gives_its_own_prompt_candidates_as_its_input_changes`.

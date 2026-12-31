@@ -218,6 +218,12 @@ The readers return your answer to the code that asks:
   you picked from this kind of list most recently first (`M-x`'s commands, the files opened
   in a file prompt's directory). `'alphabetical` sorts the lists whose order means nothing
   alphabetically; `#f` (Emacs's nil) orders by the best match alone (decision 0200).
+- `(minibuffer-contents)`, Emacs's: what is typed in the open prompt, and
+  `(minibuffer-set-candidates CANDIDATES)`, edom's: the candidates it shows from now on, in
+  your order and matched by you, for a search whose results come from elsewhere. Both only
+  for a prompt your code opened (else `#f`), and never a password. Call them from a timer
+  the command sets before it asks, and cancel it after:
+  `(run-with-timer 0.2 0.2 (lambda () (when (minibuffer-contents) ...)))`.
 - `(y-or-n-p PROMPT)`: `y` or `n`, answered with the one key; `(yes-or-no-p PROMPT)`: `yes`
   or `no` typed out and entered. Both return `#t` or `#f`.
 - `(read-number PROMPT [DEFAULT])`: asks again until the answer is a number.

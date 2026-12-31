@@ -52,6 +52,24 @@ const PACKAGE: &str = r#"#lang control
            (buffer-modified-p)))
 (define-command (lb-find name) #:effect pure "Say where NAME is found on exec-path."
   (message "found: %S" (executable-find name)))
+(define-command lb-live #:effect local "Ask, matching the candidates to the input here."
+  (define ticking
+    (run-with-timer 0.02 0.02
+      (lambda ()
+        (let ([typed (minibuffer-contents)])
+          (when typed
+            (minibuffer-set-candidates
+             (list (list (string-append "zz " typed) "mine") "always")))))))
+  (define answer (completing-read "Live: " '("first") nil t))
+  (cancel-timer ticking)
+  (message "live: %S" answer))
+(define-command lb-peek #:effect local "Try for a prompt this package did not open."
+  (run-with-timer 0.3 nil
+    (lambda () (message "peek: %S %S" (minibuffer-contents) (minibuffer-set-candidates '("mine"))))))
+(define-command lb-secret #:effect local "Try to read a password being typed."
+  (run-with-timer 0.3 nil
+    (lambda () (message "secret: %S %S" (minibuffer-contents) (minibuffer-set-candidates '("mine")))))
+  (read-passwd "Word: "))
 (define-command (lb-trust dir) #:effect local "Ask about DIR's trust, failing with fake's refusal."
   (trusted-or-ask dir "fake would run the tests' code" "fake"))
 "#;
@@ -236,6 +254,47 @@ fn a_packages_locations_are_next_errors_and_its_list_visits_them() {
     assert_eq!(leaf.line_of(s.editor.point()), 1, "line 2");
     assert_eq!(run(&mut s, "lb-has", vec![]), None);
     assert_eq!(message(&s), "has: t");
+}
+
+// spec: lisp/control-library#R148
+#[test]
+fn a_package_gives_its_own_prompt_candidates_as_its_input_changes() {
+    let (mut s, _dir, _, _) = session("lisp-builds-live");
+    let shown = |s: &Session| -> Vec<String> {
+        let prompt = s.editor.minibuffer().expect("the prompt");
+        (0..prompt.matches().len())
+            .map(|i| prompt.matched(i).unwrap().text.to_string())
+            .collect()
+    };
+    s.run_command("lb-live", None);
+    until(&mut s, "the prompt", |s| prompt(s).ends_with("Live: "));
+    type_text(&mut s, "ab");
+    // In the order given, and shown though "always" does not match the input.
+    until(&mut s, "what the package makes of the input", |s| {
+        shown(s) == ["zz ab", "always"]
+    });
+    type_text(&mut s, "c");
+    until(&mut s, "the input's change", |s| shown(s)[0] == "zz abc");
+    press(&mut s, "RET");
+    until(&mut s, "the answer", |s| message(s) == "live: \"zz abc\"");
+    // Another's prompt it neither reads nor changes, nor a password of its own.
+    s.run_command("lb-peek", None);
+    press(&mut s, "M-x");
+    type_text(&mut s, "forw");
+    let before = shown(&s);
+    until(&mut s, "the try", |s| {
+        s.editor.message_log().contains("peek: nil nil")
+    });
+    assert_eq!(shown(&s), before);
+    press(&mut s, "C-g");
+    s.run_command("lb-secret", None);
+    until(&mut s, "the password prompt", |s| {
+        prompt(s).ends_with("Word: ")
+    });
+    type_text(&mut s, "pw");
+    until(&mut s, "the try", |s| {
+        s.editor.message_log().contains("secret: nil nil")
+    });
 }
 
 // spec: lisp/control-library#R139, lisp/control-library#R141, lisp/control-library#R142

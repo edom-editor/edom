@@ -777,6 +777,9 @@ pub(crate) struct MinibufferState {
     /// guarded one alone accepts the prompt, and the prompt's action runs as it
     /// (spec/security/principals.md#R76). `None` while none is open.
     pub(crate) opened_by: Option<crate::principal::Principal>,
+    /// The prompt (its serial) whose candidates the Lisp that opened it gives as its input
+    /// changes ([`Editor::minibuffer_set_live`]).
+    lisp_live: Option<u64>,
     /// [`MinibufferState::opened_by`] of the prompt `accepted` holds.
     pub(crate) accepted_opener: Option<crate::principal::Principal>,
     /// The chain of the request that opened the prompt (principals R88): its action, its
@@ -1428,6 +1431,45 @@ impl Editor {
         }
         active.results += 1;
         true
+    }
+
+    /// The input of the open prompt, for the Lisp of `reader` (`None`: the owner's), which
+    /// must have opened it. `None` for anyone else's prompt, one of the core's own live
+    /// lists, and a secret.
+    pub(crate) fn minibuffer_input_for(&self, reader: Option<&str>) -> Option<String> {
+        let active = self.minibuffer()?;
+        let theirs = self.prompt_opener() == reader && !active.owner_only;
+        let plain = !active.secret && active.source.is_none();
+        let live = !active.dynamic || self.minibuffer.lisp_live == Some(active.serial);
+        if !(theirs && plain && live) {
+            return None;
+        }
+        self.buffer(active.buffer).map(|buffer| buffer.text())
+    }
+
+    /// Make `candidates` those of the open prompt, which `reader`'s Lisp opened
+    /// ([`Editor::minibuffer_input_for`]), as they are and in their order: from now on the
+    /// Lisp matches them to the input, not the core. Returns whether the prompt took them.
+    pub(crate) fn minibuffer_set_live(
+        &mut self,
+        reader: Option<&str>,
+        candidates: Vec<Candidate>,
+    ) -> bool {
+        if self.minibuffer_input_for(reader).is_none() {
+            return false;
+        }
+        let Some(active) = self.minibuffer.active.as_deref_mut() else {
+            return false;
+        };
+        active.dynamic = true;
+        let serial = active.serial;
+        self.minibuffer.lisp_live = Some(serial);
+        let progress = Progress {
+            matched: candidates.len(),
+            total: candidates.len(),
+            ..Progress::default()
+        };
+        self.minibuffer_set_results(serial, candidates, progress, false)
     }
 
     /// Make the open prompt return to `buffer` for now: a preview shows it. Unlike
