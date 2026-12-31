@@ -170,7 +170,7 @@ fn the_picker_keeps_the_theme_accepted() {
 #[test]
 fn every_built_in_theme_reads_and_has_aa_contrast() {
     let themes = builtin_themes();
-    assert_eq!(themes.len(), 14);
+    assert_eq!(themes.len(), 17);
     let mut problems = Vec::new();
     for theme in themes {
         for problem in theme.contrast_problems() {

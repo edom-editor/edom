@@ -189,3 +189,31 @@ fn a_mouse_wheel_notch_scrolls_three_lines_and_glides() {
     frame(&mut engine);
     assert_eq!(engine.scroll_position(window), Some(3.0 * line_h));
 }
+
+// spec: engine/rendering#R55
+#[test]
+fn line_motion_draws_the_cursor_row_immediately_at_both_edges() {
+    let Some(mut engine) = engine("line_motion_at_edges") else {
+        return;
+    };
+    frame(&mut engine);
+    let window = engine.editor().selected_window();
+    let view = engine.editor().window_view(window).unwrap();
+    let last = engine
+        .editor()
+        .buffer(view.buffer)
+        .unwrap()
+        .line_start(view.lines - 1);
+    engine.editor_mut().set_window_point(window, last).unwrap();
+    engine.key(petra::edom_core::KeyChord::char('j'));
+    frame(&mut engine);
+    assert_eq!(
+        engine.scroll_position(window),
+        Some(engine.renderer().cell_size().1 as f32)
+    );
+    let first = engine.editor().window_start(window).unwrap();
+    engine.editor_mut().set_window_point(window, first).unwrap();
+    engine.key(petra::edom_core::KeyChord::char('k'));
+    frame(&mut engine);
+    assert_eq!(engine.scroll_position(window), Some(0.0));
+}

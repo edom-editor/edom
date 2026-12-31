@@ -324,9 +324,10 @@ fn a_short_frame_keeps_a_text_row_and_tiny_frames_do_not_panic() {
     let mut editor = editor_with("one\ntwo");
     editor.prompt(numbered_prompt(30)).unwrap();
     type_text(&mut editor, "日本語 e\u{301}");
-    // Room for the prompt line and four rows: the mode line, and three for the text when
-    // nothing matches.
-    let height = view.pad() as u32 * 2 + 5 * line_h;
+    // Room for the prompt line, the mode line (taller than a row), and three rows for the
+    // text when nothing matches.
+    let mode_h = crate::chrome::mode_line_height(line_h as f32) as u32;
+    let height = view.pad() as u32 * 2 + 4 * line_h + mode_h;
     build(&mut view, &editor, 300, height);
     assert_eq!(view.visible_rows(), 3);
     assert!(view.mode_line().is_some());

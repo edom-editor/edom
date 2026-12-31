@@ -169,8 +169,8 @@
 
 (operation terminal-waiting
   (doc "Whether the program of terminal `buffer` is waiting for the owner, and since when:"
-       "it rang the bell while `claude` or `opencode` (the escape programs,"
-       "`set_terminal_escape_programs`) was in the foreground, or asked for a"
+       "it rang the bell while one of the escape programs"
+       "(`set_terminal_escape_programs`) was in the foreground, or asked for a"
        "desktop notification (OSC 9, OSC 777). It stops when a key goes to the terminal.")
   (effect pure) (decide none) (answer sync) (wire none)
   (rust (forward "terminal_waiting")

@@ -184,6 +184,18 @@ fn terminals_are_given_the_client_as_editor() {
         zdotdir.map(|(_, v)| PathBuf::from(v)),
         Some(dir.join("zsh"))
     );
+    let shim = dir.join("zsh/.zshenv");
+    let written = || std::fs::read_to_string(&shim).ok();
+    assert_eq!(
+        written().as_deref(),
+        Some(ZSH_SHIM[0].1),
+        "the shim is there"
+    );
+    // A shim that has gone (macOS clears old files under $TMPDIR) is written again before
+    // the next zsh starts, so that zsh still reads the user's startup files.
+    std::fs::remove_file(&shim).unwrap();
+    ed.open_terminal(None, Some("zsh again")).unwrap();
+    assert_eq!(written().as_deref(), Some(ZSH_SHIM[0].1), "written again");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -210,6 +222,8 @@ fn a_client_waits_until_its_buffer_is_finished_in_the_terminals_window() {
     assert_eq!(ed.selected_window(), term_window);
     assert_eq!(ed.current_buffer(), buffer);
     assert!(ed.is_edit_client_buffer(buffer));
+    ed.set_window_size(term_window, 20, 160).unwrap();
+    assert_eq!(ed.window_margin(term_window), Some(0));
     assert_eq!(ed.evil_state(), Some(EvilState::Normal));
     let leaf = ed.buffer(buffer).unwrap();
     assert_eq!(leaf.line_of(ed.point()), 1);
@@ -356,6 +370,21 @@ fn zsh_says(home: &Path, env: &[(&str, &str)]) -> String {
 /// [`zsh_says`] for an interactive login zsh on a pty, as a terminal starts it: what it
 /// prints for a command typed at its first prompt.
 fn zsh_on_a_terminal_says(home: &Path, env: &[(&str, &str)]) -> String {
+    let out = zsh_on_a_terminal(
+        home,
+        env,
+        b"print -r -- \"E=$EDITOR V=$VISUAL Z=${ZDOTDIR-unset}\"; exit\n",
+    );
+    out.lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .rfind(|line| line.starts_with("E="))
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// Everything an interactive login zsh on a pty writes while it runs `input` typed at its
+/// first prompt.
+fn zsh_on_a_terminal(home: &Path, env: &[(&str, &str)], input: &[u8]) -> String {
     use std::io::Read;
     let mut command = std::process::Command::new("/bin/zsh");
     command
@@ -381,8 +410,7 @@ fn zsh_on_a_terminal_says(home: &Path, env: &[(&str, &str)]) -> String {
             }
         }
     });
-    pty.write_all(b"print -r -- \"E=$EDITOR V=$VISUAL Z=${ZDOTDIR-unset}\"; exit\n")
-        .unwrap();
+    pty.write_all(input).unwrap();
     let mut out = Vec::new();
     let started = Instant::now();
     while started.elapsed() < WAIT {
@@ -394,12 +422,40 @@ fn zsh_on_a_terminal_says(home: &Path, env: &[(&str, &str)]) -> String {
     }
     let _ = pty.kill();
     let _ = pty.wait();
-    String::from_utf8_lossy(&out)
-        .lines()
-        .map(|line| line.trim_end_matches('\r'))
-        .rfind(|line| line.starts_with("E="))
-        .unwrap_or("")
-        .to_owned()
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// An interactive zsh started through the shim reports its directory (OSC 7) at its prompt
+/// and after `cd`, the path percent-encoded, so a terminal's directory follows the shell.
+// spec: platform/terminals#R39
+#[test]
+fn the_zsh_shim_reports_the_directory_after_cd() {
+    if !Path::new("/bin/zsh").exists() {
+        edom_test_support::skip("zsh", "no /bin/zsh");
+        return;
+    }
+    let dir = dir("zsh-osc7");
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let away = dir.join("a b");
+    std::fs::create_dir_all(&away).unwrap();
+    let shim = dir.join("shim");
+    std::fs::create_dir_all(&shim).unwrap();
+    for (name, text) in ZSH_SHIM {
+        std::fs::write(shim.join(name), text).unwrap();
+    }
+    let away_path = std::fs::canonicalize(&away).unwrap();
+    let input = format!("cd '{}'; print done; exit\n", away_path.display());
+    let out = zsh_on_a_terminal(
+        &home,
+        &[("ZDOTDIR", shim.to_str().unwrap())],
+        input.as_bytes(),
+    );
+    let encoded = away_path.display().to_string().replace(' ', "%20");
+    assert!(
+        out.contains("\x1b]7;file://") && out.contains(&format!("{encoded}\x07")),
+        "{out:?}"
+    );
 }
 
 /// TERM-0025: the owner's zsh sets `EDITOR` in its startup files (home-manager's session

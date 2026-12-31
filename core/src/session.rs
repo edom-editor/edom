@@ -180,6 +180,8 @@ impl SavedFont {
 pub struct SavedWorkspace {
     /// The name it was given, if any.
     pub name: Option<String>,
+    /// Index of the untouched scratch buffer created with this workspace, if still present.
+    pub placeholder: Option<usize>,
     /// Its buffers in the order they were created.
     pub buffers: Vec<SavedBuffer>,
     /// Indices into `buffers`: the buffers that have been current, most recent first.
@@ -551,6 +553,11 @@ impl SavedSession {
             tagged(
                 "workspace",
                 name.into_iter()
+                    .chain(
+                        workspace
+                            .placeholder
+                            .map(|i| tagged("placeholder", [int(i)])),
+                    )
                     .chain([
                         tagged("buffers", buffers),
                         tagged("recent", workspace.recent.iter().map(|i| int(*i))),
@@ -704,6 +711,9 @@ impl SavedSession {
                     }));
                 SavedWorkspace {
                     name: string(items, "name").map(restored_name),
+                    placeholder: field(items, "placeholder")
+                        .and_then(|f| f.first()?.as_int())
+                        .and_then(|n| usize::try_from(n).ok()),
                     buffers,
                     recent,
                     windows,
@@ -891,6 +901,7 @@ impl Editor {
                 };
                 let (windows, selected) = self.save_windows(w, &index);
                 SavedWorkspace {
+                    placeholder: self.untouched_placeholder(workspace).and_then(index),
                     name: workspace
                         .named
                         .then(|| self.workspace_name(workspace.id).unwrap_or("").to_owned()),
@@ -974,6 +985,10 @@ impl Editor {
     /// The name `buffer` is kept under: a page still named by its URL loses the URL's query
     /// and fragment, as its URL does.
     fn saved_name(&self, buffer: BufferId) -> Option<String> {
+        // A terminal by what it was started as: its program sets its title again.
+        if let Some(base) = self.terminal_base(buffer) {
+            return Some(base.to_owned());
+        }
         let name = self.buffer_name(buffer)?;
         Some(match self.page(buffer) {
             Some(page) if name == page.url() => session_url(name),
@@ -1169,7 +1184,8 @@ impl Editor {
         self.load_shown_pages(current);
         notes.extend(self.terminal_note_detached());
         self.restore_theme(&session.theme);
-        if let Some(font) = &session.font {
+        // An init file's font wins over the session's (decision 0035).
+        if let Some(font) = session.font.as_ref().filter(|_| !self.fonts.init_chose) {
             self.set_font(font.setting());
         }
         self.set_remembered(
@@ -1349,11 +1365,24 @@ impl Editor {
         guests: &[Option<BufferId>],
     ) {
         let own = buffers.len();
-        let fallback = match buffers.iter().flatten().next() {
-            Some(first) => *first,
-            None => self
-                .create_text_node(id, SCRATCH, "")
-                .expect("a workspace takes children"),
+        let placeholder = saved.placeholder.and_then(|i| {
+            let b = saved.buffers.get(i)?;
+            if b.name == SCRATCH
+                && matches!(&b.content, SavedContent::Text(text) if text.is_empty())
+            {
+                buffers[i]
+            } else {
+                None
+            }
+        });
+        let (fallback, placeholder) = match buffers.iter().flatten().next() {
+            Some(first) => (*first, placeholder),
+            None => {
+                let scratch = self
+                    .create_text_node(id, SCRATCH, "")
+                    .expect("a workspace takes children");
+                (scratch, Some(scratch))
+            }
         };
         buffers.extend_from_slice(guests);
         let windows = self.restore_windows(&saved.windows, saved.selected, &buffers, fallback);
@@ -1373,6 +1402,7 @@ impl Editor {
             id,
             named: false,
             current,
+            placeholder,
             recent,
             windows,
             guests: guests.iter().flatten().copied().collect(),

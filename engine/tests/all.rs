@@ -3,6 +3,7 @@
 //! one per file (decision 0153). Run one file's tests with a filter on its module,
 //! `cargo test -p <crate> --test all -- <file>::`.
 
+mod blink_cursor;
 mod borders;
 mod browse;
 mod damage;

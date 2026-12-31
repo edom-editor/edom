@@ -7,7 +7,7 @@
 use edom_example_config as example_config;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use petra::edom_core::{MemFs, MemNet, MemProcesses};
 use petra::{Engine, Frame, KeySeq, ModeLinePart, Rect, Session};
@@ -98,41 +98,4 @@ fn a_click_on_another_windows_mode_line_selects_that_window_first() {
     assert_eq!(engine.editor().selected_window(), left);
     let message = engine.editor().help_text().unwrap_or_default();
     assert!(message.starts_with("Rust mode."), "{message}");
-}
-
-#[test]
-fn the_row_of_workspaces_comes_for_a_moment_and_a_click_on_a_mark_goes_there() {
-    let Some(mut engine) = engine("the_row_of_workspaces_comes_for_a_moment") else {
-        return;
-    };
-    let t0 = Instant::now();
-    settle(&mut engine);
-    assert!(engine.renderer().workspace_marks().is_empty());
-    let first = engine.editor().current_workspace();
-    // A new workspace: the row shows both, the new one current, for a moment.
-    keys(&mut engine, "s-L", t0);
-    settle(&mut engine);
-    let marks = engine.renderer().workspace_marks();
-    assert_eq!(marks.len(), 2);
-    assert!(marks[1].current);
-    let due = engine.next_deadline().expect("the row goes");
-    assert!(due > t0 && due <= t0 + Duration::from_secs(2), "{due:?}");
-    // A click on the first mark goes there.
-    let (x, y) = center(marks[0].rect);
-    assert_eq!(
-        engine.click_command_at(x, y),
-        Some(("workspace-select".to_owned(), Some(1)))
-    );
-    assert!(engine.hover_at(x, y), "a mark is a thing to click");
-    engine.click_at(x, y, t0 + Duration::from_millis(100));
-    assert_eq!(engine.editor().current_workspace(), first);
-    settle(&mut engine);
-    assert!(engine.renderer().workspace_marks()[0].current);
-    // When the moment is over it goes, and the echo line is left as it was.
-    let due = engine.next_deadline().expect("the row goes");
-    assert!(engine.tick(due));
-    settle(&mut engine);
-    assert!(engine.renderer().workspace_marks().is_empty());
-    assert_eq!(engine.next_deadline(), None);
-    assert!(engine.renderer().echo_rect().is_some());
 }

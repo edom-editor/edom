@@ -270,7 +270,8 @@ bench measured fewer chords than asked, or a second launch's request was not ans
   `The last N starts`, then ` did not reach the first frame (stopped while DOING)`, DOING
   being `loading the init files`, `restoring the session` or `drawing its first frame`);
   else for `--safe` (`--safe was given`); else when Option is held at launch in a run with a
-  session (`Option was held at launch`).
+  session and still held once the init files have loaded (`Option was held at launch`): a
+  shortcut with Option in it that starts edom (alt-c) has let go by then.
 - **R30.** The owner's init files MUST be left out exactly when the last start stopped at
   phase `init`.
 - **R31.** In safe mode the session file MUST NOT be read, and MUST NOT be saved over while
@@ -357,6 +358,11 @@ bench measured fewer chords than asked, or a second launch's request was not ans
 - **R48.** `save-buffers-restart-edom` MUST save every modified file buffer without
   questions, each on its own (a panic in one counts as its failure); all saved: request a
   restart; otherwise say `Not restarted; not saved: ...` and not restart.
+- **R126.** A restart of an edom running from an app bundle NAME.app MUST, once the old
+  process has exited and before the bundle is opened again, move a bundle NAME-next.app
+  beside it into its place when there is one, putting the old bundle back if that move
+  fails. `scripts/make-app.sh` MUST build into NAME-next.app while an edom runs from
+  NAME.app, and otherwise in place, removing a NAME-next.app left from before.
 - **R49.** The last frame's close button MUST run `save-buffers-kill-terminal` (R46: it
   asks about unsaved changes, and its quit ends the loop as below), except in degraded mode,
   where it ends the loop at once (R38); the close button of one of several frames MUST
@@ -380,11 +386,13 @@ bench measured fewer chords than asked, or a second launch's request was not ans
   frames, and focus the window of a frame the editor asked to focus (when activating is
   allowed). A window gaining the keyboard MUST make its frame the focused one. Window moves
   and resizes MUST be reported to the editor as the frame's screen rect in points.
-- **R53.** Without `--titlebar` the window MUST have a transparent, title-less title bar, a
-  full-size content view, and not be movable by its background; the top-left window's text
-  MUST start `round(28 × scale)` physical pixels down, 0 with the title bar shown, in full
-  screen, or with a non-finite or non-positive scale. A press in the strip above the
-  top-left window MUST drag the window.
+- **R53.** Without `--titlebar` the window MUST be borderless (no title bar and no
+  buttons, so macOS draws its corners square), resizable and minimisable, and not movable
+  by its background; nothing is over its content, so the top-left window's text starts at
+  the top. `title_bar_inset(over, full, scale)` MUST be `round(28 × scale)` physical pixels
+  when buttons are over the content, and 0 when they are not, in full screen, or with a
+  non-finite or non-positive scale. A press in that strip above the top-left window MUST
+  drag the window.
 - **R54.** A left press MUST, in order of precedence, take a window border under the
   pointer, drag the OS window from the title strip, or click at the point; a drag with the
   button held MUST select text; the mouse's Back and Forward buttons MUST run
@@ -1064,6 +1072,7 @@ Tests marked (window) are `#[ignore]` and run with `just test-web`.
 | R46 | `core/tests/files.rs::quitting_asks_when_a_file_buffer_is_unsaved`, `core/tests/data_safety.rs::the_quit_says_when_text_without_a_file_is_too_large_to_keep`, `core/tests/auto_revert.rs::a_quit_waits_for_the_saves_being_written`, the distribution's s_q_does_nothing_and_c_x_c_c_quits (example config) |
 | R47 | `core/tests/files.rs::restarting_asks_as_quitting_does_and_asks_for_a_restart` |
 | R48 | `core/tests/data_safety.rs::save_buffers_restart_edom_saves_every_buffer_and_restarts` |
+| R126 | unchecked by a test (the swap runs in `/bin/sh` after the process exits; tried by hand on a copy, 2026-12-16) |
 | R49 | `shell/tests/web.rs::frames_open_draw_take_a_page_with_them_and_close` (window; frame closing); `core/tests/frames.rs::closing_the_last_frame_quits`; `shell/src/app.rs::tests::the_last_frames_close_button_asks_about_unsaved_changes` (what the last frame's close button runs; the window event itself unchecked) |
 | R50 | `shell/src/session.rs::tests::the_session_is_saved_when_idle_and_on_quit_and_restored_at_the_next_start` (the save at finish); the order unchecked |
 | R51 | unchecked |

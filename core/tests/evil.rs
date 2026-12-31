@@ -983,7 +983,7 @@ fn leader_buffer_commands() {
     let third = ed.create_buffer("third");
     feed(&mut ed, " b]");
     assert_eq!(ed.current_buffer(), notes);
-    assert_eq!(ed.message(), Some("notes"));
+    assert_eq!(ed.message(), None, "the mode line names it");
     feed(&mut ed, " b] b]");
     assert_eq!(ed.current_buffer(), 1);
     feed(&mut ed, " b[");

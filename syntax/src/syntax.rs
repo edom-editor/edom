@@ -20,6 +20,7 @@ use ropey::Rope;
 use tree_sitter::{InputEdit, ParseOptions, ParseState, Parser, Point, Tree};
 
 use crate::highlight::{self, Span};
+use crate::inline::{Paragraphs, Reading, FRAME_BUDGET};
 use crate::Language;
 
 /// Called from a parse thread when a tree is ready for [`Syntax::poll`].
@@ -122,6 +123,13 @@ pub struct Syntax {
     /// A job ended without a tree (it gave up, or its thread panicked): no other is
     /// started before the next edit or reset (R49, R50).
     held: bool,
+    /// What the second grammar found in the paragraphs drawn (R59).
+    paragraphs: Paragraphs,
+    /// Told when paragraphs read on a thread are in: the last [`Syntax::update`]'s.
+    waker: Option<Waker>,
+    /// Paragraphs are read where they are asked for, however long it takes: the host draws
+    /// one frame ([`Syntax::finish_now`]).
+    wait: bool,
 }
 
 type Highlighted = (u64, Range<usize>, Vec<Vec<Span>>);
@@ -141,6 +149,9 @@ impl Clone for Syntax {
             last: Mutex::new(None),
             crumbs: Mutex::new(None),
             held: false,
+            paragraphs: Paragraphs::default(),
+            waker: None,
+            wait: false,
         }
     }
 }
@@ -219,6 +230,9 @@ impl Syntax {
             last: Mutex::new(None),
             crumbs: Mutex::new(None),
             held: false,
+            paragraphs: Paragraphs::default(),
+            waker: None,
+            wait: false,
         }
     }
 
@@ -233,7 +247,7 @@ impl Syntax {
 
     /// Whether a parse thread is working for this buffer.
     pub fn is_parsing(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.paragraphs.is_busy()
     }
 
     /// Changes whenever the tree does, so a cache of highlights can tell it is out of date.
@@ -323,6 +337,8 @@ impl Syntax {
     /// A buffer whose last reparse took more than half the budget reparses on a thread
     /// straight away ([`SLOW_SHARE`]), and so does every buffer when `budget` is zero.
     pub fn update(&mut self, rope: &Rope, budget: Duration, waker: Option<&Waker>) -> Update {
+        self.waker = waker.cloned();
+        self.wait = false;
         if self.job.is_some() {
             return Update::Background;
         }
@@ -399,6 +415,15 @@ impl Syntax {
     /// changed. The edits made while it parsed are applied to it, so it is still stale
     /// after an edit and the next [`Syntax::update`] reparses it incrementally.
     pub fn poll(&mut self) -> bool {
+        // Paragraphs read on a thread are drawn as a new tree is (R60).
+        let read = self.paragraphs.take_arrived();
+        if read {
+            self.generation += 1;
+        }
+        self.poll_job() || read
+    }
+
+    fn poll_job(&mut self) -> bool {
         let Some(job) = &self.job else {
             return false;
         };
@@ -453,6 +478,7 @@ impl Syntax {
     /// Wait for a parse thread and then update with no budget: the tree matches `rope`
     /// when this returns. For tests and for hosts that draw one frame and exit.
     pub fn finish_now(&mut self, rope: &Rope) {
+        self.wait = true;
         if let Some(job) = &self.job {
             let result = job.result.lock().unwrap_or_else(PoisonError::into_inner);
             let (tree, took) = match result.recv() {
@@ -518,7 +544,15 @@ impl Syntax {
         // range are served from it (EN-0011): the frame and the spell checker ask for
         // nearly the same lines, a row or so apart.
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        let query = |range: Range<usize>| highlight::highlight_lines(highlights, tree, rope, range);
+        let reading = Reading {
+            paragraphs: &self.paragraphs,
+            until: Instant::now() + FRAME_BUDGET,
+            wait: self.wait,
+            waker: self.waker.as_ref(),
+        };
+        let query = |range: Range<usize>| {
+            highlight::highlight_lines(highlights, tree, rope, range, &reading)
+        };
         let (keep, spans) = match last.take() {
             Some((generation, range, cached)) if generation == self.generation => {
                 if range.start <= lines.start && lines.end <= range.end {

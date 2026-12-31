@@ -606,7 +606,8 @@ control makes before any of that happens.
   state when evil is on. The echo area says `Editing PATH[ and N more] for a program: C-c
   C-c or Z Z when done, C-c C-k or Z Q cancels`. The others wait their turn (R72).
 - **R70.** Every buffer of a waiting edit request is an edit-client buffer, and the
-  layers `edit-client` and `edit-client/normal` apply in it.
+  layers `edit-client` and `edit-client/normal` apply in it. Its text column defaults
+  to left alignment while the request is open.
 - **R71.** Modes of an edit-client buffer:
   - a file named `COMMIT_EDITMSG` keeps its language, or gets Markdown when it has none,
     and gets the input method `edit-server-input-method` names;

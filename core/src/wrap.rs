@@ -855,14 +855,14 @@ impl Editor {
         let _ = self.set_setting_local(VISUAL_FILL_COLUMN_WIDTH, buffer, value);
     }
 
-    /// Whether `buffer`'s text column is centred in `visual-fill-column-mode` (yes unless
-    /// set, as the owner's org.el has it).
+    /// Prose is centred by default. A draft opened from a field or a terminal starts
+    /// at the left edge while it is being edited for its caller.
     pub fn visual_fill_column_center_text(&self, buffer: BufferId) -> bool {
         self.wrap_modes
             .buffers
             .get(&buffer)
             .and_then(|f| f.center)
-            .unwrap_or(true)
+            .unwrap_or_else(|| !self.is_field_edit(buffer) && !self.is_edit_client_buffer(buffer))
     }
 
     /// Set `visual-fill-column-center-text` in `buffer`; `None` goes back to the default.

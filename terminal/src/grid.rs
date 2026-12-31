@@ -147,6 +147,9 @@ pub struct GridCursor {
     pub visible: bool,
     pub blinking: bool,
     pub style: CursorStyle,
+    /// The program asked for `style` itself (DECSCUSR), rather than having the default
+    /// (spec/platform/terminals.md R177).
+    pub style_asked: bool,
     /// The cursor is on the second column of a wide character.
     pub wide_tail: bool,
 }

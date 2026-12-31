@@ -77,6 +77,7 @@ pub mod panics;
 mod run;
 pub mod runner;
 pub use run::run;
+pub mod film;
 pub mod script;
 #[cfg(target_os = "macos")]
 pub mod secrets;

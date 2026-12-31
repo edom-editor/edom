@@ -774,7 +774,6 @@ fn start_edit_server(
     editor: &mut petra::edom_core::Editor,
     lasting: bool,
 ) -> (Option<std::path::PathBuf>, bool) {
-    use std::os::unix::fs::DirBuilderExt;
     let Some(client) = std::env::current_exe()
         .ok()
         .map(|exe| exe.with_file_name("edom-edit"))
@@ -809,16 +808,7 @@ fn start_edit_server(
         }
     };
     let shim = dir.join("zsh");
-    let made = std::fs::DirBuilder::new()
-        .mode(0o700)
-        .recursive(true)
-        .create(&shim)
-        .and_then(|()| {
-            petra::edom_core::ZSH_SHIM
-                .iter()
-                .try_for_each(|(name, text)| std::fs::write(shim.join(name), text))
-        });
-    if let Err(error) = made {
+    if let Err(error) = petra::edom_core::write_zsh_shim(&shim) {
         crate::say!("edom-shell: cannot make {}: {error}", dir.display());
         removed(&dir);
         return (None, false);
@@ -948,7 +938,8 @@ fn start_lisp(
 /// Start edom again once this process has gone (`restart-edom`): a shell waits for this
 /// process to exit, so the new one finds the one-edom lock free and LaunchServices does not
 /// take `open` for "bring the running edom forward", then opens the app bundle this binary is
-/// in, or runs this binary again with the same arguments outside a bundle.
+/// in (first putting a newer build staged beside it, `edom-next.app`, in its place), or runs
+/// this binary again with the same arguments outside a bundle.
 fn relaunch() {
     let Ok(exe) = std::env::current_exe() else {
         crate::say!("edom-shell: restart: cannot tell which edom is running");
@@ -963,9 +954,21 @@ fn relaunch() {
     let mut command = std::process::Command::new("/bin/sh");
     match bundle {
         Some(app) => {
+            // A build made while this edom ran waits beside it as NAME-next.app
+            // (scripts/make-app.sh): moved into place once this process has gone, the old
+            // bundle put back if the move fails (R126).
+            // A bundle's files are read-only: made writable before they are removed, and
+            // nothing goes ahead while an old one is still there, so that no move lands a
+            // bundle inside another.
+            let swap = "next=\"${1%.app}-next.app\"; old=\"$1.old\"; \
+                        gone() { [ ! -e \"$1\" ] || { chmod -R u+w \"$1\" && rm -rf \"$1\"; }; }; \
+                        if [ -d \"$next\" ] && gone \"$old\" && [ ! -e \"$old\" ]; then \
+                        if mv \"$1\" \"$old\"; then \
+                        if mv \"$next\" \"$1\"; then gone \"$old\"; \
+                        else mv \"$old\" \"$1\"; fi; fi; fi";
             command
                 .arg("-c")
-                .arg(format!("{wait}; exec /usr/bin/open \"$1\""))
+                .arg(format!("{wait}; {swap}; exec /usr/bin/open \"$1\""))
                 .arg("sh")
                 .arg(&pid)
                 .arg(app);
@@ -1207,11 +1210,14 @@ fn run_main(packages: Vec<petra::edom_core::NativePackage>) -> ExitCode {
         },
         None => (None, None),
     };
+    // Option is asked again once the init files have loaded (R29): a launch from a shortcut
+    // that has Option in it (aerospace's alt-c) lets go long before then, while an owner who
+    // holds it to ask for safe mode is still holding it.
     #[cfg(target_os = "macos")]
-    let option_held = args.session().is_some() && edom_webview::option_key_held();
+    let option_at_launch = args.session().is_some() && edom_webview::option_key_held();
     #[cfg(not(target_os = "macos"))]
-    let option_held = false;
-    let safe = crate::startup::choose(last_start, args.safe, option_held);
+    let option_at_launch = false;
+    let mut safe = crate::startup::choose(last_start, args.safe, false);
     if let Some(why) = &safe.why {
         crate::say!("edom-shell: safe mode: {why}");
     }
@@ -1297,6 +1303,16 @@ fn run_main(packages: Vec<petra::edom_core::NativePackage>) -> ExitCode {
     // Said where the owner looks too: an app opened from the Finder has no stderr. Safe
     // mode is said last, so that it is what the echo area shows (SHELL-0003); the others
     // stay in *Messages*.
+    #[cfg(target_os = "macos")]
+    let option_still_held = option_at_launch && edom_webview::option_key_held();
+    #[cfg(not(target_os = "macos"))]
+    let option_still_held = option_at_launch;
+    if safe.why.is_none() && option_still_held {
+        safe = crate::startup::choose(None, false, true);
+        if let Some(why) = &safe.why {
+            crate::say!("edom-shell: safe mode: {why}");
+        }
+    }
     session.editor.set_safe_mode(safe.why.clone());
     match &file_limit {
         Ok(limit) if limit.now < 1_024 => session.editor.set_message(format!(

@@ -12,7 +12,7 @@
  *           modeline(.inactive)      doom-modeline's layout (decision 0021, modeline.rs)
  *             progress(.shimmer)        a page loading or a long job: a line along the top
  *             state.normal|insert|visual  the evil state's block at the left edge
- *             span.workspace  span.place  the workspace as a pill; `2/5`
+ *             span.workspace            the workspace as a box
  *             bar                       a page: padlock, host, path, title (bar.rs)
  *               lock > shackle, case
  *               span.security  span.subdomain  span.domain  span.path  span.title
@@ -35,10 +35,10 @@
  *       candidates
  *         column.text > cell *     one cell per candidate row
  *         column.annotation > cell *
+ *       workspaces               for a moment after s-h and s-l; hidden otherwise
+ *         ws(.current)(.waiting) *
  *       line
  *         span.prompt  view#input  span.note  spacer
- *         workspaces > ws(.current)(.waiting) *   the row of workspaces, for a moment
- *                                  after they changed (decision 0022); hidden otherwise
  *     theme                        not displayed; carries colours the leaf painter reads
  *
  * Lengths are physical pixels. The engine sets these custom properties on `window` from the
@@ -80,10 +80,10 @@
   /* Text that recedes on the mode line: a page's subdomain and path. */
   --mode-line-dim: #4d4d4d;
   --popup-background: #f5f5f5;
-  /* The workspace's pill and its text. */
+  /* The workspace's box and its text. */
   --accent-tint: #e5edfa;
   --accent-text: #27477f;
-  /* The text on the evil state's blocks (normal is the cursor's colour) and loud pills;
+  /* The text on the evil state's edges (normal is the cursor's colour) and loud boxes;
      the dot of unsaved changes and the count of warnings, the count of errors. */
   --state-text: #ffffff;
   --insert-state: #2f7a33;
@@ -217,8 +217,13 @@ modeline {
   position: relative;
   display: flex;
   flex: none;
-  height: var(--line);
-  padding: 0 var(--pad);
+  /* Taller than a line of text, its parts centred: a band that reads as the window's
+     footer. The state's edge and the boxes take the whole height. */
+  height: var(--mode-line);
+  align-items: center;
+  /* The mode at the right end keeps a margin from the window's edge, as the state's edge
+     and the workspace's box do at the left. */
+  padding: 0 calc(1.5 * var(--cell)) 0 var(--pad);
   overflow: hidden;
   background-color: var(--mode-line-background);
   color: var(--mode-line-foreground);
@@ -237,13 +242,15 @@ modeline > icon {
   flex: none;
 }
 
-/* The evil state: a block of colour at the left edge, one letter or two. */
+/* The evil state: an edge of colour at the left end, no text: the cursor's colour in
+   normal state, green in insert, orange in visual. */
 modeline > state {
   display: block;
+  align-self: stretch;
+  width: calc(0.5 * var(--cell));
   margin-left: calc(-1 * var(--pad));
-  padding: 0 var(--cell);
-  font-weight: bold;
-  color: var(--state-text);
+  padding: 0;
+  overflow: hidden;
   background-color: var(--cursor);
 }
 
@@ -257,30 +264,22 @@ modeline > state.visual {
 
 modeline.inactive > state {
   background-color: transparent;
-  color: var(--mode-line-inactive-foreground);
-  font-weight: normal;
 }
 
-/* The workspace's name, as a pill in the accent's colours. */
+/* The workspace's name, as a box in the accent's colours. */
 modeline > .workspace {
   margin-left: var(--cell);
-  padding: 0 calc(0.75 * var(--cell));
-  border-radius: calc(0.5 * var(--line));
+  padding: 0 var(--cell);
   background-color: var(--accent-tint);
   color: var(--accent-text);
+  /* The whole band's height, the text in its middle. */
+  align-self: stretch;
+  padding-top: calc((var(--mode-line) - var(--line)) / 2);
+  padding-bottom: 0;
 }
 
 modeline.inactive > .workspace {
   background-color: transparent;
-  color: var(--mode-line-inactive-foreground);
-}
-
-modeline > .place {
-  margin-left: var(--cell);
-  color: var(--mode-line-dim);
-}
-
-modeline.inactive > .place {
   color: var(--mode-line-inactive-foreground);
 }
 
@@ -337,11 +336,14 @@ modeline.inactive > dot {
 /* A terminal's shell on another machine: its host, prominently. */
 modeline > .host {
   margin-left: var(--cell);
-  padding: 0 calc(0.75 * var(--cell));
-  border-radius: calc(0.5 * var(--line));
+  padding: 0 var(--cell);
   background-color: var(--visual-state);
   color: var(--state-text);
   font-weight: bold;
+  /* The whole band's height, the text in its middle. */
+  align-self: stretch;
+  padding-top: calc((var(--mode-line) - var(--line)) / 2);
+  padding-bottom: 0;
 }
 
 /* The left segments (decision 0150): version control's branch, drawn as boxes, and its
@@ -465,11 +467,14 @@ modeline.inactive > right > span, modeline.inactive > right > misc > span {
    so that it is seen from any window. */
 modeline > .waiting {
   margin-left: calc(2 * var(--cell));
-  padding: 0 calc(0.75 * var(--cell));
-  border-radius: calc(0.5 * var(--line));
+  padding: 0 var(--cell);
   background-color: var(--visual-state);
   color: var(--state-text);
   font-weight: bold;
+  /* The whole band's height, the text in its middle. */
+  align-self: stretch;
+  padding-top: calc((var(--mode-line) - var(--line)) / 2);
+  padding-bottom: 0;
 }
 
 /* The part under the pointer, which a click runs a command for. The state's block keeps
@@ -480,7 +485,6 @@ modeline [hover] {
 
 modeline > state[hover] {
   background-color: var(--cursor);
-  text-decoration: underline;
 }
 
 modeline > state.insert[hover] {
@@ -770,6 +774,25 @@ icon.branch > i.f {
   height: calc(1.5 * var(--gap));
 }
 
+/* Agda's logo, its hen, drawn from the logo's own strokes (engine/src/drawing.rs): the
+   icon is wider than the others, as the logo is wider than tall. */
+agda-logo {
+  display: none;
+}
+
+icon.agda {
+  width: calc(2 * var(--cell));
+}
+
+icon.agda > agda-logo {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
 /* The keys that can come next: a heading and columns of entries, above the minibuffer. */
 whichkey {
   display: flex;
@@ -894,6 +917,35 @@ candidates cell.none {
   color: var(--dim);
 }
 
+/* The workspaces side by side, in the middle, for a moment after s-h and s-l: a box each,
+   the current one filled. Long names give way before the current one does. */
+workspaces {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  height: var(--line);
+  overflow: hidden;
+  color: var(--dim);
+}
+
+workspaces > ws {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: var(--line);
+  overflow: hidden;
+  padding: 0 calc(2 * var(--cell));
+}
+
+workspaces > ws.waiting {
+  color: var(--visual-state);
+}
+
+workspaces > ws.current {
+  flex: none;
+  background-color: var(--cursor);
+  color: var(--cursor-text);
+}
+
 /* The echo area, or the prompt with its input. */
 line {
   display: flex;
@@ -917,39 +969,3 @@ line > spacer {
   flex: 1 1 0;
 }
 
-/* The row of workspaces, at the end of the line: their names or numbers, the current one
-   marked. It is the editor's, so there is one, not one per window. */
-workspaces {
-  display: flex;
-  flex: none;
-  height: var(--line);
-  margin-left: var(--cell);
-  color: var(--dim);
-}
-
-workspaces > ws {
-  flex: none;
-  padding: 0 var(--cell);
-}
-
-workspaces > ws.current {
-  background-color: var(--cursor);
-  color: var(--cursor-text);
-}
-
-workspaces > ws.waiting {
-  color: var(--visual-state);
-}
-
-workspaces > ws.current.waiting {
-  color: var(--cursor-text);
-}
-
-workspaces > ws[hover] {
-  background-color: rgba(128, 128, 128, 0.22);
-}
-
-workspaces > ws.current[hover] {
-  background-color: var(--cursor);
-  text-decoration: underline;
-}

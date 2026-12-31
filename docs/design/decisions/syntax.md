@@ -259,3 +259,127 @@ nothing else. Measurements are in `../measurements.md` (2026-11-15, syntax highl
 - **Alternatives:** dropping the tree when a buffer grows past it (a paste would turn the
   colours off under the owner's hands).
 - **Tested:** `core/src/syntax.rs::tests::a_buffer_past_64_mib_is_plain_text`.
+
+## SYN-0010 LambekD (.lamd), a grammar from the organisation's git, not from crates.io
+
+- **Date:** 2026-12-10
+- **Context:** the owner asked for highlighting of `.lamd` files, the surface syntax of his
+  LambekD programs (read by LambekD's SelfHost parser), in edom as in Emacs. Its
+  grammar, `tree-sitter-lamd`, is his own, MIT, and has its own repository in edom's
+  organisation, `https://github.com/edom-editor/tree-sitter-lamd` (checked out at
+  `~/tree-sitter-lamd`), with its generated parser committed; it is on no registry. SYN-0001
+  and SYN-0007 take grammars only as crates from crates.io.
+- **Decision:** one exception to SYN-0001: `syntax/Cargo.toml` names `tree-sitter-lamd` as a
+  git dependency on that repository, pinned by `rev` to a commit (`Cargo.lock` records it);
+  a newer grammar is taken by moving the `rev`. `deny.toml` allows git sources from the
+  `edom-editor` organisation only (`[sources] allow-org`), as `unknown-git = "deny"` refuses
+  every other: the organisation's repositories are edom's own (the packages, the
+  distribution, decision 0182), so this widens what `cargo deny` accepts to code edom's
+  owner publishes, and no further. Everything else is as SYN-0007 says for any grammar: the crate
+  compiles its parser (with an external scanner for SelfHost's layout) and does the `unsafe`
+  of its binding itself; the query is the grammar's own `queries/highlights.scm` (MIT,
+  written with it, for a highlighter where the last pattern wins); the language is `lamd`
+  (`.lamd`), its mode `lamd-ts-mode` from `prog-mode`, named as LambekD's `lamd-mode.el`
+  names its tree-sitter mode; comments are `--`. The Lisp
+  package `edom-lamd` (`~/edom-packages/edom-lamd`) adds `lamd-mode`, derived from
+  `lamd-ts-mode`, with the commands that run the project's `just lamd` and `just check`.
+
+  | Language | Crate | Version | Grammar | Licence | ABI | Query |
+  |---|---|---|---|---|---|---|
+  | LambekD | `tree-sitter-lamd` (git) | 0.1.0 | edom-editor/tree-sitter-lamd | MIT | 15 | the repository's |
+
+- **Cost:** a build fetches the grammar from GitHub (once; cargo caches it), and its
+  licence and advisories are not those of a crates.io release; `cargo deny` checks its
+  licence as any crate's. Until 2026-12-10 the dependency was a path to a checkout of the
+  grammar on the owner's machine, which CI and any other machine could not build.
+- **Alternatives:** a path to a checkout beside edom's (the first form of this entry: no
+  build but the owner's); a copy of the grammar in edom (its generated parser kept in step
+  by hand, and its binding's `unsafe` inside the workspace, which allows it only in the three
+  glue modules); publishing it to crates.io (a release for each change of a grammar still
+  moving with its language); `allow-git` with the one URL instead of the organisation (each
+  further repository of edom's would need its own line); `.lamd` without colours, by a Lisp
+  mode alone (SYN-0007's last paragraph), which `edom-lamd` still is where this build is not.
+- **Tested:** `syntax/src/tests.rs::lamd`,
+  `core/src/major_mode.rs::tests::files_get_the_modes_of_their_languages`.
+
+## SYN-0011 A lazy package's major mode: its stub gives way, and a file loads the package
+
+- **Date:** 2026-12-10
+- **Context:** `edom-lamd` could not be declared lazily (`use-package` with `#:mode`, the
+  normal form). Its `lamd-mode` was a stub (decision 0065) until the package loaded, and
+  two things followed. The package's own `define-derived-mode` of it was refused, `lamd-mode
+  is a command already`, since a major mode, unlike a minor mode (`mode.rs`, settings R34),
+  did not let a stub give way. And opening a `.lamd` file never loaded the package, since
+  `set_auto_mode` took only defined modes from `auto-mode-alist` and skipped the stub, so
+  the file got edom's `lamd-ts-mode` and the package stayed unloaded. The package's README
+  told users to load it at once instead (`#:demand #t`).
+- **Decision:** both as Emacs's autoload of a mode function. (1) Defining a new major mode
+  whose name is a use-package stub replaces the stub, as for a minor mode; a name that is a
+  real command is still refused (settings R40). (2) An `auto-mode-alist` entry whose mode is
+  the stub of a package declared, on, and neither loaded nor failed, wins as a defined mode
+  would: the package is loaded as running the stub would (trust asked first if need be), a
+  call of the mode is kept for the buffer, for nobody that typed it, as a `#:hook` pair's,
+  and runs in that buffer once the package has loaded (syntax R58). Loading is
+  asynchronous, so meanwhile the buffer has the mode edom gives the file's name, if any
+  (`lamd-ts-mode` for `.lamd`: coloured at once). A call whose buffer was killed before the
+  package loaded is dropped (packages R69), where before it would have run in the current
+  buffer.
+- **Alternatives:** loading the package synchronously while the file opens (the load is
+  the Lisp runtime's, off the editor thread: input never blocks); leaving the buffer
+  without a mode until the load (no colours while trust is asked, and none at all if it is
+  declined); a stub that is only a minor-mode-style placeholder for major modes, refused
+  by `set_auto_mode` (what was there: the package never loads from a file).
+- **Tested:** `core/tests/use_package.rs::a_lazy_packages_major_mode_replaces_its_stub`,
+  `::a_file_of_a_lazy_major_mode_loads_its_package_and_gets_the_mode`.
+
+## SYN-0012 AnTT (.antt), Anthropic's grammar, from the organisation's git
+
+- **Date:** 2026-12-18
+- **Context:** the owner is trying AnTT, Anthropic's proof assistant (rattle's `antt/`),
+  with the `edom-antt` package. Without a grammar an `.antt` buffer had no colours until
+  the package was approved and a load had run `antt tokens` (seconds on a large file), and
+  edom-jinx, which checks only comments and strings in code by the highlighting, checked
+  all of it. AnTT ships its own tree-sitter grammar (`antt/editors/tree-sitter`,
+  Apache-2.0) without the generated parser, on no registry.
+- **Decision:** as SYN-0010. The grammar, its scanner, queries, tests and AnTT's
+  `words.json` are copied into `https://github.com/edom-editor/tree-sitter-antt` (owner's
+  choice, 2026-12-18), with the parser generated by tree-sitter 0.26.8 (ABI 15), a Rust
+  binding after tree-sitter's template, and a NOTICE that says what changed; `syntax/
+  Cargo.toml` pins it by `rev`. The query is the grammar's own `highlights.scm` (Neovim's
+  names). The language is `antt` (`.antt`), its mode `antt-ts-mode` from `prog-mode`;
+  `edom-antt`'s `antt-mode` derives from it. Comments are `--` (evil/comment.rs's table).
+  Of AnTT's library and the owner's port of cubical-categorical-logic, 611 files, all
+  parse without an error.
+
+  | Language | Crate | Version | Grammar | Licence | ABI | Query |
+  |---|---|---|---|---|---|---|
+  | AnTT | `tree-sitter-antt` (git) | 0.1.0 | edom-editor/tree-sitter-antt (rattle 3237c14) | Apache-2.0 | 15 | the grammar's |
+
+- **Alternatives:** colours from `antt tokens` alone (after approval and a load only);
+  LSP semantic tokens, which edom-lsp does not read; a path to a local checkout
+  (SYN-0010's first form: no build but the owner's).
+- **Tested:** `syntax/src/tests.rs::antt`, `syntax/src/language.rs`'s extension test,
+  `core/src/major_mode.rs::tests::files_get_the_modes_of_their_languages`.
+
+## SYN-0013 Markdown's text is read with its second grammar, by paragraph, off the frame when slow
+
+- **Date:** 2026-12-30
+- **Context:** the owner: Markdown buffers do not show what will be bold, italic, code or a
+  link. tree-sitter-markdown is two grammars, one for blocks and one for the text in them,
+  and edom ran only the first, so nothing but headings, lists and code blocks had a face.
+  The buffer a program opens for a prompt (Claude Code's `C-g`) was Markdown all along
+  (remote-control R71) and looked like plain text for the same reason.
+- **Decision:** the second grammar is run over the paragraphs on the lines being drawn, one
+  at a time, and what it finds is kept by the paragraph's text (`syntax/src/inline.rs`,
+  R59, R60). A frame reads for at most 2 ms; the rest is read on a thread, the paragraph
+  meanwhile drawn with its marks from before the edit, so that nothing flickers while a
+  long paragraph is typed in. Measured first: about 1 us a byte for ordinary text, and 20 s
+  for 22 KB of `*a _b ` repeated, so a bound on steps was not enough. A fenced block's
+  content is `raw`, as an indented one's was. LaTeX's `\textbf`, `\emph` and `\texttt`
+  mark their arguments too; Typst's already did.
+- **Alternatives:** the crate's own `MarkdownParser` (reads every paragraph of the file at
+  each edit, and needs another tree-sitter version); parsing the whole buffer's text on
+  the parse thread (every keystroke's marks a frame late); highlighting the language of a
+  fenced block (wanted, a separate change: `Syntax` has one language); larger headings
+  (rows have one height).
+- **Tested:** see R59 and R60; costs in docs/design/measurements.md.

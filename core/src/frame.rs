@@ -347,13 +347,8 @@ impl Editor {
         self.frames.focus_request = Some(id);
         let owned = self.buffer_workspace(buffer).is_some();
         if owned && self.native_surfaces().contains(&buffer) {
-            let scratch = self.workspace_current_buffer(workspace).expect("just made");
             self.move_buffer_to_workspace(buffer, workspace)?;
             self.show(workspace, buffer);
-            if self.buffer_workspace(scratch) == Some(workspace) {
-                // The new workspace is for the page: its own `*scratch*` goes.
-                let _ = self.remove_node(scratch);
-            }
         } else {
             self.add_workspace_guest(workspace, buffer);
             self.show(workspace, buffer);
@@ -622,6 +617,20 @@ pub(crate) fn install(ed: &mut Editor) {
                 };
             }
             ed.delete_frame(ed.focused_frame())
+        }),
+    );
+    ed.define_command(
+        Command::new(
+            "toggle-frame-fullscreen",
+            Local,
+            "Take the focused frame into the system's full screen, a Space of its own, or out \
+             of it, as the green button does.",
+            here!(),
+        )
+        .keys(&[(GLOBAL_LAYER, "<f11>"), (GLOBAL_LAYER, "C-s-f")])
+        .run(|ed, _| {
+            ed.request_fullscreen_toggle();
+            Ok(())
         }),
     );
     ed.define_command(

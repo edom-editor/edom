@@ -50,7 +50,21 @@ impl Editor {
     /// many there are. `None` for a buffer they do not reach (the minibuffer, another
     /// workspace's). Listed again only after the tree has changed.
     pub fn buffer_place_in_workspace(&self, buffer: BufferId) -> Option<(usize, usize)> {
-        let key = (self.current_workspace(), self.tree.change_seq());
+        self.buffer_place_in(self.current_workspace(), buffer)
+    }
+
+    /// [`Editor::buffer_place_in_workspace`] in `workspace`, which need not be the current
+    /// one: a window of another frame counts the buffers of the workspace it shows.
+    pub fn buffer_place_in(&self, workspace: NodeId, buffer: BufferId) -> Option<(usize, usize)> {
+        let buffers = self.buffer_cycle_in(workspace);
+        let at = buffers.iter().position(|id| *id == buffer)?;
+        Some((at + 1, buffers.len()))
+    }
+
+    /// The buffers `next-buffer` and `previous-buffer` step through in `workspace`, in
+    /// their order. Listed again only after the tree has changed.
+    pub fn buffer_cycle_in(&self, workspace: NodeId) -> Vec<BufferId> {
+        let key = (workspace, self.tree.change_seq());
         let mut places = self
             .mode_line
             .places
@@ -63,8 +77,7 @@ impl Editor {
             *places = Some((key.0, key.1, self.scoped_buffers(key.0)));
         }
         let (_, _, buffers) = places.as_ref().expect("just set");
-        let at = buffers.iter().position(|id| *id == buffer)?;
-        Some((at + 1, buffers.len()))
+        buffers.clone()
     }
 
     /// The named definitions around `pos` in `buffer`, outermost first, from its syntax
@@ -93,10 +106,11 @@ impl Editor {
 
     /// The long job working for `buffer`, if one is, as a package says: Agda checking its
     /// file, its language server's latest work, a helia build or sync; else the newest job
-    /// reporting progress ([`crate::progress`]: a fetch, a version control job).
+    /// reporting progress that is for no buffer in particular or for this one
+    /// ([`crate::progress`]: a fetch, a version control job).
     pub fn buffer_job(&self, buffer: BufferId) -> Option<ModeLineJob> {
         self.packages_buffer_job(buffer)
-            .or_else(|| self.progress_mode_line_job())
+            .or_else(|| self.progress_mode_line_job(buffer))
     }
 }
 

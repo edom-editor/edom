@@ -15,3 +15,5 @@ __pycache__/
 /distribution/
 /CLAUDE.md
 /STATUS.md
+/docs/experiments/dcli.md
+/docs/experiments/web-extensions/

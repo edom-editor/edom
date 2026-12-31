@@ -59,7 +59,7 @@ fn a_web_pages_mode_line_is_a_compact_browser_bar() {
     let text = mode_line_text(&editor);
     assert_eq!(text.left(), "N");
     assert_eq!(text.state, Some(StateBlock::Normal));
-    assert_eq!((text.workspace.as_str(), text.place), ("1", Some((2, 2))));
+    assert_eq!(text.workspace.as_str(), "1");
     let bar = text.bar.expect("a bar");
     assert_eq!(bar.security, PageSecurity::Unknown);
     assert_eq!(

@@ -36,10 +36,10 @@ mod mac;
 pub use mac::{
     activate_application, application_state, compile_rule_list, extensions_supported,
     find_web_extensions, hide_application, ignore_unknown_arguments, in_event_tracking,
-    insert_as_system, keep_system_text, on_system_quit, option_key_held, reply_system_quit,
-    run_plain_window, secure_input_on, set_accessible, set_secure_input, spell, take_system_text,
-    verify_code_signature, voice_over_on, webkit_version, windows_of_process, AppState, Clipboard,
-    Keychain, Pasted, PlainWindow, ServerWindow, WebViews,
+    insert_as_system, keep_system_text, on_system_quit, open_in_application, option_key_held,
+    reply_system_quit, run_plain_window, secure_input_on, set_accessible, set_secure_input, spell,
+    take_system_text, verify_code_signature, visibility_problem, voice_over_on, webkit_version,
+    windows_of_process, AppState, Clipboard, Keychain, Pasted, PlainWindow, ServerWindow, WebViews,
 };
 
 /// What a window's view exposes to the system's accessibility API (VoiceOver), as the
@@ -181,6 +181,9 @@ pub enum Event {
     /// How far the view has come in loading its page, in thousandths (WebKit's
     /// `estimatedProgress`, observed, so it comes as it changes and costs nothing between).
     Progress { view: ViewId, per_mille: u16 },
+    /// The page fills the screen, or is on its way there or back (`on`), or it is back in
+    /// the window (WebKit's `fullscreenState`): the host places its views again.
+    Fullscreen { view: ViewId, on: bool },
     /// What the view knows about how the document it shows arrived: whether every
     /// resource came over a secure connection (`hasOnlySecureContent`), and when the
     /// document came over TLS the subject of each certificate of the server's chain, leaf
@@ -461,6 +464,7 @@ impl Event {
             | Event::Snapshot { view, .. }
             | Event::Terminated { view }
             | Event::Progress { view, .. }
+            | Event::Fullscreen { view, .. }
             | Event::Security { view, .. }
             | Event::UntrustedCertificate { view, .. }
             | Event::Ask { view, .. }
@@ -535,8 +539,8 @@ pub struct Settings {
     pub scripts_open_windows: bool,
     /// `WKWebViewConfiguration.upgradeKnownHostsToHTTPS`.
     pub upgrade_known_hosts: bool,
-    /// `WKPreferences.isElementFullscreenEnabled`: whether a page may cover the window,
-    /// its mode line included.
+    /// `WKPreferences.isElementFullscreenEnabled`: whether a page may fill the screen
+    /// after a click or a key press ([`WebViews::set_fullscreen`]).
     pub element_fullscreen: bool,
     /// `WKWebpagePreferences.isLockdownModeEnabled` of the view's configuration: on for
     /// a private page while `web-private-lockdown` is (spec/web/browser-security.md Q10).

@@ -39,6 +39,7 @@ use vello::peniko::{Color, Fill};
 use vello::{Glyph, Scene};
 
 use crate::damage::{hash_between, Mark, PaintRegion, RegionKey};
+use crate::drawing::Drawing;
 use crate::text::Text;
 
 /// The colour of a run of inline text.
@@ -110,6 +111,8 @@ enum Content {
     Children(Vec<usize>),
     Inline(Box<InlineBox>),
     Leaf,
+    /// A vector drawing in the element's colour (`drawing.rs`), sized by its style.
+    Drawing(Drawing),
 }
 
 struct BoxNode {
@@ -338,7 +341,7 @@ impl BoxTree {
                 Vec::new(),
                 inline.runs.iter().map(|run| run.text_node).collect(),
             ),
-            Content::Leaf => (Vec::new(), Vec::new()),
+            Content::Leaf | Content::Drawing(_) => (Vec::new(), Vec::new()),
         };
         for child in children {
             self.get_mut(child).parent = Some(index);
@@ -375,7 +378,7 @@ impl BoxTree {
                     }
                 }
             }
-            Content::Leaf => {}
+            Content::Leaf | Content::Drawing(_) => {}
         }
         self.free.push(index);
     }
@@ -405,6 +408,12 @@ impl BoxTree {
     ) -> Content {
         if self.is_leaf(tree, id) {
             return Content::Leaf;
+        }
+        if let Some(drawing) = tree
+            .element(id)
+            .and_then(|e| Drawing::of_element(e.local_name()))
+        {
+            return Content::Drawing(drawing);
         }
         let Some(node) = tree.node(id) else {
             return Content::Children(Vec::new());
@@ -783,7 +792,7 @@ impl BoxTree {
                                 }
                             }
                         }
-                        Content::Leaf => {}
+                        Content::Leaf | Content::Drawing(_) => {}
                     }
                 }
                 _ => {
@@ -886,7 +895,7 @@ impl BoxTree {
                     self.by_text.remove(&run.text_node);
                 }
             }
-            Content::Leaf => {}
+            Content::Leaf | Content::Drawing(_) => {}
         }
         let content = self.build_content(tree, styles, text, element);
         let unused: Vec<usize> = self.reuse.drain().map(|(_, kept)| kept).collect();
@@ -994,7 +1003,7 @@ impl BoxTree {
                         style,
                         |_, _| 0.0,
                         |known, available| match &mut this.content {
-                            Content::Children(_) => Size::ZERO,
+                            Content::Children(_) | Content::Drawing(_) => Size::ZERO,
                             Content::Leaf => {
                                 stats.measured += 1;
                                 match this.node {
@@ -1194,6 +1203,12 @@ impl BoxTree {
                     leaf: false,
                     local: (lx, ly),
                 })),
+            Content::Drawing(_) => element.map(|element| BoxHit {
+                element,
+                text: None,
+                leaf: false,
+                local: (lx, ly),
+            }),
             Content::Leaf => Some(BoxHit {
                 element: element?,
                 text: None,
@@ -1407,6 +1422,12 @@ impl BoxTree {
         let (children, content_rect): (Vec<usize>, Option<Rect>) =
             match &mut self.get_mut(index).content {
                 Content::Children(children) => (children.clone(), None),
+                Content::Drawing(drawing) => {
+                    if let Some(style) = style {
+                        drawing.paint(content, rgba(style.color), scene);
+                    }
+                    (Vec::new(), Some(frame))
+                }
                 Content::Leaf => {
                     let own = node.is_some_and(|node| leaf(node, content, scene));
                     // A leaf's lines can run past its box sideways (a long line, a wavy

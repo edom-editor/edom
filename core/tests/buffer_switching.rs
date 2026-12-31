@@ -104,7 +104,7 @@ fn next_buffer_then_previous_buffer_comes_back() {
     let (mut ed, [a, _, c, _], _, _) = two_windows_four_buffers(false);
     run(&mut ed, "next-buffer");
     assert_eq!(ed.current_buffer(), c);
-    assert_eq!(ed.message(), Some("charlie"));
+    assert_eq!(ed.message(), None, "the mode line names it");
     run(&mut ed, "previous-buffer");
     assert_eq!(ed.current_buffer(), a);
     // And the other way round.

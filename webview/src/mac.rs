@@ -273,6 +273,9 @@ struct Shared {
     /// Whether private pages' views are made with Lockdown Mode
     /// ([`WebViews::set_private_lockdown`]).
     private_lockdown: Cell<bool>,
+    /// Whether the views made from now on let a page fill the screen
+    /// ([`WebViews::set_fullscreen`]).
+    fullscreen: Cell<bool>,
     /// When the window server last sent a left mouse-down with Command over each view
     /// (spec/web/browser-security.md#R33).
     command_clicks: RefCell<HashMap<ViewId, std::time::Instant>>,
@@ -1274,7 +1277,8 @@ fn configure(
         let preferences = configuration.preferences();
         preferences.setFraudulentWebsiteWarningEnabled(true);
         preferences.setJavaScriptCanOpenWindowsAutomatically(false);
-        preferences.setElementFullscreenEnabled(false);
+        // See spec/web/browser-security#R102.
+        preferences.setElementFullscreenEnabled(delegate.ivars().shared.fullscreen.get());
     }
 }
 
@@ -1469,6 +1473,7 @@ impl WebViews {
                 policies: RefCell::default(),
                 told: RefCell::default(),
                 private_lockdown: Cell::new(true),
+                fullscreen: Cell::new(true),
                 command_clicks: RefCell::default(),
                 next_request: Cell::new(1),
                 cost: Cell::default(),
@@ -1781,6 +1786,7 @@ impl WebViews {
         for block in asked {
             block.answer(None);
         }
+        leave_fullscreen(&removed.web_view);
         unobserve(&removed.web_view, &removed._delegate);
         // SAFETY: Generated bindings on a live view. The handler is removed so that the
         // content controller lets go of the delegate.
@@ -1922,6 +1928,14 @@ impl WebViews {
         let Some(found) = self.views.get(&view) else {
             return;
         };
+        // While the page fills the screen the web view is in WebKit's window, which sizes
+        // it. A page the editor shows no more gives the screen back first (R102).
+        if fullscreen_state(&found.web_view) != 0 {
+            if !visible {
+                leave_fullscreen(&found.web_view);
+            }
+            return;
+        }
         // SAFETY: Generated bindings on live views; any frame is valid.
         unsafe {
             if !visible {
@@ -2105,6 +2119,27 @@ impl WebViews {
     /// or without (`web-private-lockdown`, spec/web/browser-security.md Q10).
     pub fn set_private_lockdown(&mut self, on: bool) {
         self.shared.private_lockdown.set(on);
+    }
+
+    /// Let the pages of the views made from now on fill the screen (`on`, the default) or
+    /// not (`web-fullscreen`, spec/web/browser-security.md#R102).
+    pub fn set_fullscreen(&mut self, on: bool) {
+        self.shared.fullscreen.set(on);
+    }
+
+    /// Whether `view`'s page fills the screen, or is on its way there or back: WebKit has
+    /// the web view in a window of its own meanwhile, and a stand-in where it was.
+    pub fn is_fullscreen(&self, view: ViewId) -> bool {
+        self.views
+            .get(&view)
+            .is_some_and(|found| fullscreen_state(&found.web_view) != 0)
+    }
+
+    /// Bring `view`'s page back from the full screen, if it fills it.
+    pub fn leave_fullscreen(&mut self, view: ViewId) {
+        if let Some(found) = self.views.get(&view) {
+            leave_fullscreen(&found.web_view);
+        }
     }
 
     /// Tell `view`'s script `message` (a JSON array: a name and its arguments) as the
@@ -2978,7 +3013,97 @@ extern "C" {
 
 /// The key paths of a web view that are observed: each change is reported as an event, so
 /// nothing has to ask the view on every frame.
-const OBSERVED: [&str; 2] = ["estimatedProgress", "hasOnlySecureContent"];
+const OBSERVED: [&str; 3] = [
+    "estimatedProgress",
+    "hasOnlySecureContent",
+    "fullscreenState",
+];
+
+/// `WKFullscreenStateInFullscreen`; 0 is not in full screen, 1 entering, 3 leaving.
+const IN_FULLSCREEN: isize = 2;
+/// How long the notice of a page that fills the screen stays, in seconds.
+const FULLSCREEN_NOTICE_SECONDS: f64 = 4.0;
+
+/// `web_view`'s `fullscreenState` (macOS 13; edom needs 14).
+fn fullscreen_state(web_view: &WKWebView) -> isize {
+    // SAFETY: `fullscreenState` is a property of WKWebView of type `WKFullscreenState`, an
+    // `NSInteger` enumeration, read on the main thread (the view exists only there).
+    unsafe { msg_send![web_view, fullscreenState] }
+}
+
+/// Bring `web_view` back from the full screen if it fills it.
+fn leave_fullscreen(web_view: &WKWebView) {
+    if fullscreen_state(web_view) == 0 {
+        return;
+    }
+    let done = RcBlock::new(|| {});
+    // SAFETY: `closeAllMediaPresentationsWithCompletionHandler:` (macOS 12) takes a block
+    // with no arguments, which WebKit copies.
+    unsafe {
+        let _: () = msg_send![web_view, closeAllMediaPresentationsWithCompletionHandler: &*done];
+    }
+}
+
+/// Say whose page fills the screen, over the page, for [`FULLSCREEN_NOTICE_SECONDS`]. The
+/// notice is a view of edom's in WebKit's full screen window, above the web view: nothing
+/// of the page can cover, change or see it (spec/web/browser-security.md#R102).
+fn fullscreen_notice(web_view: &WKWebView) {
+    // SAFETY: A property read of a live web view.
+    let host = unsafe { web_view.URL() }
+        // SAFETY: A property read of a live URL.
+        .and_then(|url| unsafe { url.host() })
+        .map(|host| host.to_string())
+        .filter(|host| !host.is_empty())
+        .unwrap_or_else(|| "A page".to_owned());
+    // The end of a host is what says whose it is; a long one is cut at its start.
+    let cut = host.chars().count().saturating_sub(80);
+    let host: String = host.chars().skip(cut).collect();
+    let mark = if cut > 0 { "…" } else { "" };
+    let text = NSString::from_str(&format!("  {mark}{host} fills the screen. ESC leaves.  "));
+    let (Some(field), Some(color), Some(font)) = (
+        AnyClass::get("NSTextField"),
+        AnyClass::get("NSColor"),
+        AnyClass::get("NSFont"),
+    ) else {
+        return;
+    };
+    let Some(content) = web_view.window().and_then(|window| window.contentView()) else {
+        return;
+    };
+    // SAFETY: AppKit's documented methods with the types it declares, on live objects on
+    // the main thread. `labelWithString:` returns a new NSTextField, an NSView. The delayed
+    // `removeFromSuperview` takes no argument (the nil it is given is ignored) and keeps
+    // the label alive until it has run; a label whose window has gone removes itself from
+    // nothing.
+    unsafe {
+        let label: Retained<NSView> = msg_send_id![field, labelWithString: &*text];
+        let white: Retained<NSObject> = msg_send_id![color, whiteColor];
+        let black: Retained<NSObject> = msg_send_id![color, blackColor];
+        let large: Retained<NSObject> = msg_send_id![font, systemFontOfSize: 20.0_f64];
+        let _: () = msg_send![&label, setFont: &*large];
+        let _: () = msg_send![&label, setTextColor: &*white];
+        let _: () = msg_send![&label, setBackgroundColor: &*black];
+        let _: () = msg_send![&label, setDrawsBackground: true];
+        let _: () = msg_send![&label, sizeToFit];
+        let (bounds, size) = (content.bounds().size, label.frame().size);
+        let x = ((bounds.width - size.width) / 2.0).max(0.0);
+        let down = 48.0;
+        let y = if content.isFlipped() {
+            down
+        } else {
+            bounds.height - down - size.height
+        };
+        label.setFrameOrigin(NSPoint::new(x, y));
+        content.addSubview(&label);
+        let nothing: *const AnyObject = std::ptr::null();
+        let _: () = msg_send![
+            &label,
+            performSelector: objc2::sel!(removeFromSuperview),
+            withObject: nothing,
+            afterDelay: FULLSCREEN_NOTICE_SECONDS
+        ];
+    }
+}
 
 /// `NSKeyValueObservingOptionNew`.
 const OBSERVE_NEW: usize = 1;
@@ -3153,6 +3278,17 @@ impl Delegate {
                 });
             }
             "hasOnlySecureContent" => self.security(web_view),
+            "fullscreenState" => {
+                let state = fullscreen_state(web_view);
+                if state == IN_FULLSCREEN {
+                    fullscreen_notice(web_view);
+                }
+                // The host places the view again once WebKit has put it back.
+                self.ivars().shared.push(Event::Fullscreen {
+                    view: self.ivars().view.get(),
+                    on: state != 0,
+                });
+            }
             _ => {}
         }
     }
@@ -3624,6 +3760,44 @@ thread_local! {
     static ACCESSIBLE: RefCell<Vec<AxView>> = const { RefCell::new(Vec::new()) };
 }
 
+/// Open `url`, an `http:` or `https:` URL, in the application whose bundle identifier is
+/// `application`: the owner's `web-browse-with-external-browser`, never a page's doing
+/// (spec/web/browser-security.md#R103). `Err` says why nothing was opened. An application
+/// that fails to start is macOS's to say.
+pub fn open_in_application(url: &str, application: &str) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !lower.starts_with("https://") && !lower.starts_with("http://") {
+        return Err("only http and https pages open in another browser".to_owned());
+    }
+    let missing = || "macOS offers no way to open it".to_owned();
+    let workspace = AnyClass::get("NSWorkspace").ok_or_else(missing)?;
+    let options = AnyClass::get("NSWorkspaceOpenConfiguration").ok_or_else(missing)?;
+    // SAFETY: AppKit's documented methods with the types it declares. The shared workspace
+    // is a singleton; `URLForApplicationWithBundleIdentifier:` returns a URL or nil; the
+    // completion handler may be nil.
+    unsafe {
+        let target =
+            NSURL::URLWithString(&NSString::from_str(url)).ok_or("it is not a URL macOS reads")?;
+        let shared: Retained<NSObject> = msg_send_id![workspace, sharedWorkspace];
+        let found: Option<Retained<NSURL>> = msg_send_id![
+            &shared,
+            URLForApplicationWithBundleIdentifier: &*NSString::from_str(application)
+        ];
+        let found = found.ok_or_else(|| format!("no application {application} is installed"))?;
+        let configuration: Retained<NSObject> = msg_send_id![options, configuration];
+        let urls = NSArray::from_vec(vec![target]);
+        let handler: *const AnyObject = std::ptr::null();
+        let _: () = msg_send![
+            &shared,
+            openURLs: &*urls,
+            withApplicationAtURL: &*found,
+            configuration: &*configuration,
+            completionHandler: handler
+        ];
+    }
+    Ok(())
+}
+
 /// Whether VoiceOver is on (`NSWorkspace.isVoiceOverEnabled`): what is exposed is kept
 /// current only while it is, so that typing costs nothing more otherwise.
 pub fn voice_over_on() -> bool {
@@ -4076,6 +4250,28 @@ pub fn application_state(pid: i32) -> Option<AppState> {
         active,
         policy: policy.0,
     })
+}
+
+/// What makes process `pid` seen by whoever works on the Mac, if anything (WV-0058): one
+/// of its `windows` (what [`windows_of_process`] says of it) on the screen, it being the
+/// active application, or an activation policy other than prohibited once it has a window.
+/// Before winit sets the policy, a process that has just made its NSApplication is regular
+/// for a moment, which is why the policy counts only once a window exists.
+pub fn visibility_problem(pid: i32, windows: &[ServerWindow]) -> Option<String> {
+    if let Some(window) = windows.iter().find(|window| window.onscreen) {
+        return Some(format!("window on the screen: {window:?}"));
+    }
+    let state = application_state(pid)?;
+    if state.active {
+        return Some(format!("the application is active: {state:?}"));
+    }
+    if !windows.is_empty() && state.policy != 2 {
+        return Some(format!(
+            "the application has a window and the activation policy {} (2 is prohibited)",
+            state.policy
+        ));
+    }
+    None
 }
 
 impl Drop for WebViews {

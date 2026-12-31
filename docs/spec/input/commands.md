@@ -484,6 +484,11 @@ used.
   request is the owner's (spec/security/principals.md#R38, the inversion). Where that
   cannot be carried, the continuation MUST NOT be left: the request that would leave it
   (`process-start` with callbacks, `add-hook`) is refused for *P*.
+- **R101.** A buffer's mode line MUST show the job a package says works for that buffer
+  (`BufferJob`), else the newest running progress reporter with a message that is for no
+  buffer or for that buffer: one whose job is for a buffer
+  (`ProgressReporter::set_buffer`, Agda checking a file) MUST NOT show on another
+  buffer's mode line.
 
 ## 5. State and persistence
 
@@ -663,6 +668,7 @@ Untested: R93, R95, R96.
 | R98 | `core/tests/principals.rs::a_guarded_packages_command_is_shown_with_its_package` (the label; marginalia's `M-x` annotation shows it, `describe-key` names the package already; which-key, `describe-function` and `where-is` do not yet) |
 | R99 | `lisp-host/src/host.rs::principal_tests::a_guarded_package_takes_no_name_a_removal_freed` (through the host) |
 | R100 | `tests/integration/tests/boundary.rs::work_the_owners_code_leaves_in_a_guarded_chain_keeps_the_chain` |
+| R101 | `core/tests/progress.rs::a_job_for_a_buffer_shows_only_on_its_mode_line` |
 | R99 (removed stubs) | `core/tests/use_package.rs::a_removed_stubs_name_stays_reserved` |
 
 ### Regressions

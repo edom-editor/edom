@@ -41,6 +41,8 @@ pub struct Requests {
     pub quit: bool,
     /// The quit is a restart: start the application again once it has gone.
     pub restart: bool,
+    /// Take the focused frame into the system's full screen, or out of it.
+    pub fullscreen: bool,
 }
 
 /// A place for the host to show a web page in: the engine's side of the host interface for
@@ -116,10 +118,19 @@ pub struct Engine {
     quit: bool,
     /// The quit asked for is a restart.
     restart: bool,
+    /// A fullscreen toggle asked for and not yet taken by the front end.
+    fullscreen: bool,
     /// Whether the front end has been woken and has not pumped since.
     wake_posted: Arc<AtomicBool>,
     /// The pause before the which-key panel.
     which_key: WhichKeyTimer,
+    /// The blinking cursor (`blink-cursor-mode`, R90): the last key, click or scroll,
+    /// which its pause starts from; whether the front end has the keyboard; whether the
+    /// renderer was last told the cursor is lit; and the latest time the engine was told.
+    blink_from: Instant,
+    has_keyboard: bool,
+    cursor_lit: bool,
+    clock: Instant,
     /// The window a trackpad last scrolled, and the pixels scrolled there that did not
     /// make a whole line yet.
     wheel_rest: (WindowId, f32),
@@ -272,8 +283,15 @@ impl Engine {
             redraw: true,
             quit: false,
             restart: false,
+            fullscreen: false,
             wake_posted: Arc::new(AtomicBool::new(false)),
             which_key: WhichKeyTimer::default(),
+            blink_from: Instant::now(),
+            // A headless host never has the keyboard; a window's front end says when it
+            // does (`set_has_keyboard`).
+            has_keyboard: false,
+            cursor_lit: true,
+            clock: Instant::now(),
             wheel_rest: (0, 0.0),
             terminals: std::collections::HashMap::new(),
             theme_shown: None,
@@ -384,6 +402,7 @@ impl Engine {
     pub fn key_at(&mut self, chord: KeyChord, received: Instant) -> SessionOutcome {
         self.input_at.get_or_insert(received);
         self.tell_clock(received);
+        self.restart_blink(received);
         self.redraw = true;
         // After `C-h` asked for the which-key panel, `n` and `p` turn its pages, if it
         // has more than one. The key sequence in progress stays as it is.
@@ -396,8 +415,18 @@ impl Engine {
             }
         }
         let outcome = self.session.key_at(chord, received);
+        if matches!(&outcome, SessionOutcome::Core(KeyOutcome::Ran { command })
+            if matches!(command.as_str(), "evil-next-line" | "evil-previous-line"
+                | "evil-next-visual-line" | "evil-previous-visual-line"))
+        {
+            let window = self.session.editor.selected_window();
+            if let Some(row) = self.session.editor.window_scroll_row(window) {
+                self.renderer.follow_line_motion(window, row);
+            }
+        }
         self.serve_requests();
         self.sync_which_key(received);
+        self.sync_blink(received);
         outcome
     }
 
@@ -416,21 +445,75 @@ impl Engine {
         let timer = self.session.editor.next_timer_due();
         // A keyboard macro between two slices goes on at once (spec/input/kmacro.md#R45).
         let kmacro = self.session.editor.kmacro_due().then(Instant::now);
-        [self.which_key.deadline(), glide, mode_line, timer, kmacro]
-            .into_iter()
-            .flatten()
-            .min()
+        let blink = self.blink_phase(self.clock).and_then(|phase| phase.next);
+        [
+            self.which_key.deadline(),
+            glide,
+            mode_line,
+            timer,
+            kmacro,
+            blink,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// It is `now`, as far as a key, a wheel event, a pump or a tick says.
     fn tell_clock(&mut self, now: Instant) {
+        self.clock = self.clock.max(now);
         self.renderer.set_clock(now);
+    }
+
+    /// The blinking cursor's phase at `now`, or `None` when it does not blink: the mode
+    /// is off or the front end does not have the keyboard (R90).
+    fn blink_phase(&self, now: Instant) -> Option<edom_core::blink::BlinkPhase> {
+        if !self.has_keyboard {
+            return None;
+        }
+        let blink = self.session.editor.blink_cursor()?;
+        Some(blink.phase(self.blink_from, now))
+    }
+
+    /// A key, click or scroll at `now`: the cursor is lit and its pause starts again.
+    fn restart_blink(&mut self, now: Instant) {
+        self.blink_from = self.blink_from.max(now);
+        self.sync_blink(now);
+    }
+
+    /// Tell the renderer whether the cursor is lit at `now`; a change asks for a frame.
+    fn sync_blink(&mut self, now: Instant) {
+        let lit = self.blink_phase(now).is_none_or(|phase| phase.lit);
+        if lit != self.cursor_lit {
+            self.cursor_lit = lit;
+            self.renderer.set_cursor_lit(lit);
+            self.redraw = true;
+        }
+    }
+
+    /// Whether the cursor of the window keys go to is drawn now: `false` only in a dark
+    /// spell of the blinking cursor.
+    pub fn cursor_lit(&self) -> bool {
+        self.cursor_lit
+    }
+
+    /// Say whether the front end's window has the keyboard. The cursor blinks only while
+    /// it does; getting it back starts the pause again, as a key does (R90).
+    pub fn set_has_keyboard(&mut self, on: bool, now: Instant) {
+        self.tell_clock(now);
+        self.has_keyboard = on;
+        if on {
+            self.restart_blink(now);
+        } else {
+            self.sync_blink(now);
+        }
     }
 
     /// It is `now`: do what was due by [`Engine::next_deadline`]. Returns
     /// [`Engine::needs_redraw`]. Calling it early or with nothing due does nothing.
     pub fn tick(&mut self, now: Instant) -> bool {
         self.tell_clock(now);
+        self.sync_blink(now);
         // A view gliding to its first line moves on.
         if self.renderer.glide_due().is_some_and(|due| now >= due) {
             self.redraw = true;
@@ -496,6 +579,7 @@ impl Engine {
     /// [`Engine::click`] for a click the front end received at `received`.
     pub fn click_at(&mut self, x: f32, y: f32, received: Instant) -> Option<SessionOutcome> {
         self.tell_clock(received);
+        self.restart_blink(received);
         let hit = self.renderer.hit(&self.session.editor, x, y)?;
         self.redraw = true;
         let editor = &mut self.session.editor;
@@ -573,6 +657,7 @@ impl Engine {
             return false;
         };
         self.tell_clock(received);
+        self.restart_blink(received);
         let Some(buffer) = self.session.editor.window_buffer(window) else {
             return false;
         };
@@ -793,6 +878,8 @@ impl Engine {
         self.session.pump();
         self.serve_requests();
         self.sync_which_key(now);
+        // Lisp may have turned blink-cursor-mode off in a dark spell.
+        self.sync_blink(now);
         self.needs_redraw()
     }
 
@@ -1093,6 +1180,7 @@ impl Engine {
         Requests {
             quit: std::mem::take(&mut self.quit),
             restart: std::mem::take(&mut self.restart),
+            fullscreen: std::mem::take(&mut self.fullscreen),
         }
     }
 
@@ -1102,6 +1190,7 @@ impl Engine {
         let requests = self.session.editor.take_requests();
         self.quit |= requests.quit;
         self.restart |= requests.restart;
+        self.fullscreen ^= requests.fullscreen;
         // Windows on buffers of lines are scrolled by the editor. A page's lines are the
         // renderer's, so scrolling a window that shows one is passed on.
         // A terminal shown as its buffer moves its view as the wheel does, keeping point.
@@ -1109,10 +1198,16 @@ impl Engine {
             match self.session.editor.window_buffer(window) {
                 Some(buffer) if self.session.editor.is_terminal(buffer) => {
                     let top = self.terminals.get(&buffer).and_then(|shown| shown.top);
-                    let now =
-                        self.session
-                            .editor
-                            .terminal_wheel(buffer, lines, (0, 0), (0, 0), top);
+                    // A keyboard scroll has no pointer. Aim at the middle of the content,
+                    // away from headers and input bars, in both cell and pixel protocols.
+                    let (cell_w, cell_h) = self.renderer.terminal_cell_size();
+                    let grid = self.session.editor.terminal_grid(buffer).expect("terminal");
+                    let cell = (grid.cols / 2, grid.rows.len() as u16 / 2);
+                    let pixel = (u32::from(cell.0) * cell_w, u32::from(cell.1) * cell_h);
+                    let now = self
+                        .session
+                        .editor
+                        .terminal_wheel(buffer, lines, cell, pixel, top);
                     if let Some(shown) = self.terminals.get_mut(&buffer) {
                         if now.is_some() {
                             shown.top = now;
@@ -1370,9 +1465,10 @@ impl Engine {
                 continue;
             }
             // The program has the keyboard: its screen, live. Its cursor is a bar, as
-            // evil's insert state draws it, unless a full-screen program is running, whose
-            // own cursor shape is kept.
-            let bar = !grid.alternate_screen;
+            // evil's insert state draws it, unless a full-screen program asked for a shape
+            // of its own (vim), which is kept; one that asked for none (Claude Code) gets
+            // the bar (spec/platform/terminals#R177).
+            let bar = !(grid.alternate_screen && grid.cursor.style_asked);
             if shown.seen == grid.generation && shown.seen != 0 && shown.bar == bar {
                 continue;
             }

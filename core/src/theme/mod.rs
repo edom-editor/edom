@@ -80,7 +80,7 @@ impl ThemeChoice {
 }
 
 /// The built-in themes' files, by name.
-const BUILTIN_FILES: [(&str, &str); 14] = [
+const BUILTIN_FILES: [(&str, &str); 17] = [
     ("edom-light", include_str!("builtin/edom-light.theme")),
     ("edom-dark", include_str!("builtin/edom-dark.theme")),
     ("ember", include_str!("builtin/ember.theme")),
@@ -98,6 +98,9 @@ const BUILTIN_FILES: [(&str, &str); 14] = [
         "challenger-deep",
         include_str!("builtin/challenger-deep.theme"),
     ),
+    ("panda-night", include_str!("builtin/panda-night.theme")),
+    ("neon-dusk", include_str!("builtin/neon-dusk.theme")),
+    ("deep-purple", include_str!("builtin/deep-purple.theme")),
 ];
 
 /// What `auto` draws in until another light or dark theme has been chosen.

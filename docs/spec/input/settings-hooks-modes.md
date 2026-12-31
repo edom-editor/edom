@@ -48,6 +48,8 @@ list-settings` and described by `describe-variable`.
 |---|---|---|
 | `package-set` | external | `PACKAGE KEY VALUE [FILE:LINE]`; package `""` is the core; what `setopt` runs (R7) |
 | `describe-variable` (`C-h v`), `describe-symbol` (`C-h o`), `list-settings` | local | show settings and hooks (R9, R27) |
+| `customize-set-variable`, `set-variable` | local | `[NAME [VALUE]]`; set a setting for the session (R92) |
+| `customize` (= `list-settings`), `customize-variable`, `customize-option` | local | `[NAME]`; *Settings* at a setting's line (R92) |
 | each mode `NAME`, and `global-NAME` of a globalized mode | the mode's (local; reversible with a Lisp body) | R31 |
 | each major mode `NAME` | local; reversible with a Lisp body | R41 |
 | `run-mode-body` | (the runtime's) | R35, R44 |
@@ -59,6 +61,7 @@ list-settings` and described by `describe-variable`.
 |---|---|---|
 | `auto-mode-alist` | list of `(REGEXP MODE)` pairs | `()` |
 | `mode-line-collapse-minor-modes` | `#t`, `#f`, or a list of mode names | `#f` |
+| `mode-line-percent-position` | `#t` or `#f`: the mode line's `All`, `Top`, `Bot`, `N%` after the position | `#t` |
 | each minor mode `NAME` (and `global-NAME`) | boolean; buffer-local for a buffer's mode | off (on for `#:init-value`) |
 
 ### Events (`core/src/package/hooks.rs` `EVENTS`, plus Lisp-only ones)
@@ -189,6 +192,18 @@ used.
 - **R9.** `describe-variable` MUST show a setting's type, value, default, buffer value, where
   it was set and defined, and its docstring; `list-settings` lists every setting, edom's
   first, then by package, editable for the session.
+- **R92.** `customize-set-variable` (and `set-variable`, the same command) with no
+  argument MUST read a setting's name with completion over every setting `list-settings`
+  lists, annotated with its value and its docstring's first line, accepting only one of
+  them, then read the value as `RET` in *Settings* does (a boolean's or a choice's values
+  offered, else the value now as the input to edit) and set it for the session as a
+  command (origin `Command`), checked against its type: a value the type refuses MUST
+  leave the setting as it was. Given a name it MUST read only the value; given a name and a
+  value it MUST set it at once, checked the same way. `customize-variable` (and
+  `customize-option`) MUST show *Settings* with point at the start of the setting's line,
+  reading the name the same way when not given one; a name that is no setting MUST be
+  refused (`bad-input`). `customize` MUST do what `list-settings` does. Nothing MUST be
+  written to a file.
 - **R10.** `reload-init` MUST mark every setting with an `Init` origin; when the new init
   files have loaded, each marked setting they did not set again MUST go back to its default,
   and Lisp-defined settings the new runtime did not define again MUST be forgotten. A value
@@ -288,7 +303,7 @@ used.
 - **R40.** Defining a major mode MUST be refused (`bad-input`) when its name does not end in
   `-mode` or has whitespace, its parent is not a major mode, it would derive from itself
   (`NAME cannot derive from P, which derives from NAME`), or, when it is new, its name is a
-  command. It MUST make the command `NAME`, the hook `NAME-hook`, its layers (spec/keymaps.md
+  command other than a use-package stub, which gives way (as R34's). It MUST make the command `NAME`, the hook `NAME-hook`, its layers (spec/keymaps.md
   R17) and the alias `NAME-map`. Defining a mode again replaces it; buffers in it keep it.
 - **R41.** The command `NAME` MUST turn the current buffer to the mode.
 - **R42.** A buffer MUST have at most one major mode. Turning it to a mode MUST disable the
@@ -597,6 +612,7 @@ these alone.
 | R7 | `core/tests/settings.rs::setopt_sets_a_package_setting_before_the_package_is_there`, `core/tests/settings.rs::the_set_commands_are_aliases_of_the_settings` |
 | R8 | `core/tests/lisp_settings.rs::a_package_setting_is_typed_set_read_and_described`, `core/tests/lisp_settings.rs::an_elisp_option_is_a_setting_of_its_package`, `lisp/control/tests/control-test.rkt::"a package's settings are named PACKAGE-NAME (decision 0133)"`, `lisp/control/tests/control-test.rkt::"define-setting declares a typed setting and binds its name to its value"` |
 | R9 | `core/tests/settings.rs::describe_variable_says_a_core_setting`, `core/tests/help.rs::list_settings_sets_for_the_session_and_copies_the_setopt_form` |
+| R92 | `core/tests/help.rs::customize_set_variable_reads_a_name_then_a_value_from_anywhere`, `customize_variable_shows_settings_at_the_line_of_the_setting` |
 | R10 | `core/tests/settings.rs::reload_init_resets_what_the_init_files_no_longer_set`, `core/tests/lisp_settings.rs::reload_init_forgets_the_settings_no_file_defines_again`, the distribution's setopt_in_the_init_file_sets_settings_that_reload_init_takes_back, `tests/integration/tests/owner_config.rs::reload_init_keeps_a_setting_the_owner_changed_by_command` |
 | R11 | `tests/integration/tests/lisp_settings.rs::an_elisp_librarys_options_are_its_packages_settings_and_its_variables_follow`, `tests/integration/tests/lisp_settings.rs::a_lisp_package_setting_is_typed_read_at_once_described_and_kept_with_its_package` |
 | R12 | `core/tests/lisp_settings.rs::disabling_the_package_takes_its_settings_away_and_enabling_brings_them_back` |
@@ -612,7 +628,7 @@ these alone.
 | R34 | `core/tests/hooks_modes.rs::a_global_mode_may_be_on_from_the_start_and_a_buffers_may_not`, `core/tests/modes.rs::a_mode_the_lisp_defines_is_kept_by_the_core_and_goes_at_reload`, `core/tests/modes.rs::a_mode_defined_in_rust_is_kept_by_the_core_and_goes_with_its_package` |
 | R35 | `core/tests/hooks_modes.rs::a_minor_modes_body_is_the_rest_of_its_command`, `tests/integration/tests/hooks_modes.rs::a_minor_modes_body_runs_in_its_command_then_its_hooks_and_after_hook`, `lisp/control/tests/control-test.rkt::"define-minor-mode declares a mode whose body runs in its command (decision 0123)"` |
 | R36 | `lisp/control/tests/control-test.rkt::"a minor mode's name reads it and runs it; #'NAME and a quoted name are commands"` |
-| R40 | `core/tests/emacs_pieces.rs::a_mode_needs_a_parent_that_is_one_and_cannot_derive_from_itself`, `lisp/control/tests/control-test.rkt::"define-derived-mode declares a major mode with its parent, name and layer"` |
+| R40 | `core/tests/emacs_pieces.rs::a_mode_needs_a_parent_that_is_one_and_cannot_derive_from_itself`, `lisp/control/tests/control-test.rkt::"define-derived-mode declares a major mode with its parent, name and layer"`, `core/tests/use_package.rs::a_lazy_packages_major_mode_replaces_its_stub` (a stub gives way, a command does not) |
 | R42, R43 | `core/tests/emacs_pieces.rs::a_mode_derives_its_language_layers_and_hooks_from_its_parents`, `core/tests/emacs_pieces.rs::files_get_their_languages_modes_with_parents_and_the_mode_line_is_unchanged`, `tests/integration/tests/emacs_pieces.rs::a_derived_mode_chains_to_its_parents_and_files_get_it_from_auto_mode_alist` |
 | R44 | `core/tests/emacs_pieces.rs::a_lisp_mode_with_a_body_runs_it_as_part_of_its_command` |
 | R45 | `core/tests/emacs_pieces.rs::auto_mode_alist_takes_pairs_of_a_regexp_and_a_mode`, `core/tests/emacs_pieces.rs::a_literate_agda_file_is_in_agda2_mode_and_highlighted_as_its_text` |

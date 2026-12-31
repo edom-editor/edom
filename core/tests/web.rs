@@ -2211,6 +2211,8 @@ fn c_g_in_a_field_edits_it_in_a_buffer_and_c_c_c_c_writes_it_back() {
     let edit = ed.current_buffer();
     assert_ne!(edit, buffer);
     assert!(ed.is_field_edit(edit));
+    ed.set_window_size(ed.selected_window(), 20, 160).unwrap();
+    assert_eq!(ed.window_margin(ed.selected_window()), Some(0));
     assert_eq!(ed.field_edit_page(edit), Some(buffer));
     assert_eq!(ed.buffer_name(edit), Some("*edit Start: q*"));
     assert_eq!(text(&ed, edit), "first line\nsecond");

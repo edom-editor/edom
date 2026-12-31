@@ -1221,6 +1221,27 @@ fn evil_scrolling_moves_the_selected_windows_view_with_point() {
     assert!(ed.take_window_scrolls().is_empty());
 }
 
+// spec: core/windows#R40
+#[test]
+fn j_and_k_scroll_only_after_crossing_the_visible_edge() {
+    let mut ed = evil();
+    insert(&mut ed, 1, 0, &lines(10));
+    ed.set_point(1, 0).unwrap();
+    let window = ed.selected_window();
+    ed.set_window_size(window, 3, 80).unwrap();
+    for (motion, top) in [
+        ("2 j", 0),
+        ("j", 1),
+        ("j", 2),
+        ("2 k", 2),
+        ("k", 1),
+        ("k", 0),
+    ] {
+        keys(&mut ed, motion);
+        assert_eq!(ed.window_top_line(window), Some(top), "{motion}");
+    }
+}
+
 // spec: core/windows#R40a
 #[test]
 // spec: core/windows#R61
@@ -1784,4 +1805,42 @@ fn balancing_at_an_edge_balances_the_split_that_owns_it() {
     assert!(close(rect(&ed, w3).height, 0.5));
     let outcome = run_args(&mut ed, "balance-window-edge", edge_args(w3, "rows", &[]));
     assert_eq!(failed_kind(&outcome), WINDOW_ERROR);
+}
+
+/// F11 and C-s-f ask the front end to take the frame into full screen or out of it, once per
+/// press: two presses before the front end looks cancel out.
+// spec: core/windows#R88
+#[test]
+fn toggle_frame_fullscreen_asks_the_front_end() {
+    let mut ed = evil();
+    ed.take_requests();
+    assert_eq!(keys(&mut ed, "<f11>"), ran("toggle-frame-fullscreen"));
+    assert!(ed.take_requests().fullscreen);
+    assert!(!ed.take_requests().fullscreen, "taken once");
+    assert_eq!(keys(&mut ed, "C-s-f"), ran("toggle-frame-fullscreen"));
+    keys(&mut ed, "C-s-f");
+    assert!(!ed.take_requests().fullscreen, "twice is no change");
+}
+
+/// workspace-next-buffer and workspace-previous-buffer step down and up the workspace's
+/// buffers in the order its list shows, whatever the window showed before, wrapping.
+// spec: core/windows#R89
+#[test]
+fn workspace_next_buffer_steps_down_the_list_in_order() {
+    let mut ed = evil();
+    let a = ed.create_buffer("a");
+    let b = ed.create_buffer("b");
+    let order = ed.buffer_cycle_in(ed.current_workspace());
+    assert!(order.ends_with(&[a, b]), "{order:?}");
+    // From b back to a by name, then down: the one after a, not the one shown before.
+    ed.switch_to_buffer(b).unwrap();
+    ed.switch_to_buffer(a).unwrap();
+    ed.run_command("workspace-next-buffer", None);
+    assert_eq!(ed.current_buffer(), b);
+    ed.run_command("workspace-next-buffer", None);
+    assert_eq!(ed.current_buffer(), order[0], "wraps to the first");
+    ed.run_command("workspace-previous-buffer", None);
+    assert_eq!(ed.current_buffer(), b, "and back to the last");
+    ed.run_command("workspace-previous-buffer", Some(2));
+    assert_eq!(ed.current_buffer(), order[order.len() - 3]);
 }

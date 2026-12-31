@@ -358,6 +358,15 @@ default).
   more than one (docs/design/decisions/which-key.md, WK-0009).
 - A host that drives a `Renderer` itself shows the panel with
   `renderer.set_which_key(editor.which_key())` whenever it likes.
+- **The blinking cursor** (`blink-cursor-mode`, on by default, with Emacs's
+  `blink-cursor-interval`, `-delay` and `-blinks`; spec/engine/rendering#R90). The
+  core keeps the mode and the settings (`Editor::blink_cursor`); the engine keeps the last
+  key, click or scroll and asks `BlinkCursor::phase` whether the cursor is lit now and
+  when that changes, which goes into `next_deadline`. It blinks only after the front end
+  says it has the keyboard (`Engine::set_has_keyboard`; the shell does on winit's
+  `Focused`), so headless hosts and tests see no deadline from it. A dark spell draws no
+  live cursor and keeps its rectangle (`Engine::cursor_lit`, `Renderer::set_cursor_lit`
+  for a host that drives a renderer itself).
 
 ## Web surfaces
 
@@ -527,7 +536,8 @@ pub struct TerminalPane {
   under it, through a hole vello leaves, where something does (TERM-0016). Either way what
   the scene puts above the window stays above the grid.
 - **Cursor.** The snapshot's, in the shape the program asked for, in the selected window
-  while no prompt is open; a hollow block in other windows. It does not blink.
+  while no prompt is open; a hollow block in other windows. It blinks with edom's own
+  cursor (`blink-cursor-mode`, see Deadlines), not as the program asks.
 - `engine/tests/terminal_grid.rs` and `engine/examples/terminal_frames.rs` use all of it.
 
 ## Pixels

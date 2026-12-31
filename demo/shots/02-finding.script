@@ -1,0 +1,34 @@
+# Finding: the project's files by fuzzy match, then live ripgrep, with marginalia's notes.
+size {width} {height}
+sleep 4000
+film {frames} {fps}
+sleep 800
+pace 80 150
+key SPC
+sleep 900
+key p
+sleep 900
+key f
+sleep 900
+type keymap
+sleep 1500
+key C-n
+sleep 400
+key C-n
+sleep 1000
+key C-g
+sleep 600
+key SPC s p
+sleep 700
+type define-command
+sleep 2000
+key C-n
+sleep 400
+key C-n
+sleep 400
+key C-n
+sleep 900
+key RET
+sleep 1800
+film stop
+quit

@@ -899,7 +899,11 @@ fn removing_the_buffer_a_prompt_came_from_gives_the_prompt_another_home() {
     type_str(&mut ed, "yes");
     let outcome = keys(&mut ed, "RET");
     assert_eq!(failed_kind(&outcome), "unknown-buffer");
-    assert_eq!(ed.current_buffer(), scratch);
+    assert!(
+        ed.buffer(scratch).is_none(),
+        "opening notes replaced the starter"
+    );
+    assert_eq!(name(&ed, ed.current_buffer()), "*scratch*");
 }
 
 // spec: core/tree#R1, core/tree#R39

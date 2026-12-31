@@ -1338,13 +1338,7 @@ pub(crate) fn install(ed: &mut Editor) {
                 BAD_INPUT,
                 format!("browse-url takes a URL, not {other:?}"),
             )),
-            None => {
-                let current = ed
-                    .page(inv.buffer)
-                    .map(|page| page.url().to_owned())
-                    .unwrap_or_default();
-                ed.browse_url_prompt(inv.buffer, "URL: ", false, current)
-            }
+            None => ed.browse_url_prompt(inv.buffer, "URL: ", false),
         }),
     );
     ed.define_command(
@@ -1430,7 +1424,7 @@ pub(crate) fn install(ed: &mut Editor) {
                 BAD_INPUT,
                 format!("browse-url-new-buffer takes a URL, not {other:?}"),
             )),
-            None => ed.browse_url_prompt(inv.buffer, "Open in a new buffer: ", true, String::new()),
+            None => ed.browse_url_prompt(inv.buffer, "Open in a new buffer: ", true),
         }),
     );
     ed.define_command(

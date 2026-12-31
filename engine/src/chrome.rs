@@ -25,24 +25,45 @@
 //! changed (another one current, one made, closed, renamed or moved, a terminal of one
 //! waiting), as tabspaces and persp-mode do (decision 0022).
 
-use edom_core::{Editor, Minibuffer, NodeId, Tree, WindowLayout, WindowView};
+use edom_core::{
+    BufferId, Editor, Minibuffer, NodeId, Tree, WindowLayout, WindowView, WorkspacePreview,
+};
 
 use crate::leaf::one_line;
 use crate::text::Metrics;
 use std::time::{Duration, Instant};
 
-use crate::view::{echo_note, prompt_prefix, set_chrome_text, workspace_row_for, RowMark};
+use crate::view::{
+    buffer_list, echo_note, prompt_prefix, set_chrome_text, workspace_list, workspace_row_for,
+    ListItem, RowMark,
+};
 use crate::which_key::{Panel, Shown, MAX_ROWS};
 use crate::windows::WindowArea;
 
+/// A mode line's height in lines of text: a band taller than a line, its parts centred.
+pub(crate) const MODE_LINE_LINES: f32 = 1.4;
+
+/// A mode line's height in pixels for lines `line_h` high: whole pixels.
+pub(crate) fn mode_line_height(line_h: f32) -> f32 {
+    (MODE_LINE_LINES * line_h).round()
+}
+
 /// How long the row of workspaces stays after they changed.
-pub(crate) const ROW_SHOWN: Duration = Duration::from_millis(1500);
+pub(crate) const ROW_SHOWN: Duration = Duration::from_millis(800);
 
 /// An element with one text leaf in it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Span {
     pub element: NodeId,
     pub text: NodeId,
+}
+
+/// What is shown for [`ROW_SHOWN`] after s-h, s-l, s-j or s-k (R88).
+enum Transient {
+    /// In the rows a prompt's candidates take.
+    List(Vec<ListItem>),
+    /// The workspaces side by side, as s-h and s-l move along them.
+    Row(Vec<RowMark>),
 }
 
 /// One candidate row: a cell in each of the two columns.
@@ -83,20 +104,21 @@ pub(crate) struct Chrome {
     text_column: NodeId,
     annotation_column: NodeId,
     rows: Vec<Row>,
+    /// The row of workspaces after s-h and s-l (R88), and its marks.
+    strip: NodeId,
+    marks: Vec<Span>,
     /// The echo area or prompt line.
     pub line: NodeId,
     prompt: Span,
     /// The view of the minibuffer's input.
     pub input: NodeId,
     note: Span,
-    /// The row of workspaces at the end of the echo line: one mark per workspace named,
-    /// while it is shown.
-    workspaces: NodeId,
-    marks: Vec<(Span, RowMark)>,
-    /// What the row said at the last frame, to see it change.
-    row_seen: Option<Vec<RowMark>>,
+    /// How many commands had ended at the last frame, to see one end.
+    commands_seen: Option<u64>,
     /// Until when the row is shown.
     row_until: Option<Instant>,
+    /// The row shown is of the workspace's buffers, not of the workspaces.
+    row_of_buffers: bool,
     /// The element with the attribute `hover`: a part of a mode line, a mark of the row.
     hovered: Option<NodeId>,
     /// The prompt the candidate scroll offset belongs to.
@@ -144,12 +166,12 @@ impl Chrome {
         let candidates = element(t, minibuffer, "candidates", &[("class", "hidden")]);
         let text_column = element(t, candidates, "column", &[("class", "text")]);
         let annotation_column = element(t, candidates, "column", &[("class", "annotation")]);
+        let strip = element(t, minibuffer, "workspaces", &[("class", "hidden")]);
         let line = element(t, minibuffer, "line", &[]);
         let prompt = span(t, line, "span", "prompt hidden");
         let input = element(t, line, "view", &[("id", "input"), ("class", "hidden")]);
         let note = span(t, line, "span", "note");
         element(t, line, "spacer", &[]);
-        let workspaces = element(t, line, "workspaces", &[("class", "hidden")]);
         let theme = element(t, window, "theme", &[]);
         Chrome {
             tree,
@@ -161,14 +183,15 @@ impl Chrome {
             text_column,
             annotation_column,
             rows: Vec::new(),
+            strip,
+            marks: Vec::new(),
             line,
             prompt,
             input,
             note,
-            workspaces,
-            marks: Vec::new(),
-            row_seen: None,
+            commands_seen: None,
             row_until: None,
+            row_of_buffers: false,
             hovered: None,
             serial: None,
             candidate_top: 0,
@@ -198,23 +221,44 @@ impl Chrome {
         self.rows.get(row).map(|r| r.text.element)
     }
 
-    /// The marks of the row of workspaces shown, in order, with their elements.
-    pub fn workspace_marks(&self) -> impl Iterator<Item = (&RowMark, NodeId)> + '_ {
-        self.marks.iter().map(|(span, mark)| (mark, span.element))
+    /// The text of each candidate row shown and whether it is drawn selected: a prompt's
+    /// matches, or the list after s-h, s-l, s-j or s-k (R88).
+    #[cfg(test)]
+    pub fn row_texts(&self) -> Vec<(String, bool)> {
+        self.rows
+            .iter()
+            .map(|row| {
+                let text = self.tree.text_content(row.text.element);
+                let selected = self
+                    .tree
+                    .element(row.text.element)
+                    .and_then(|e| e.attr("class"))
+                    .is_some_and(|class| class.split(' ').any(|c| c == "selected"));
+                (text, selected)
+            })
+            .collect()
     }
 
-    /// The workspace number of the mark `node` is in, and the mark's element.
-    pub fn workspace_mark_of(&self, node: NodeId) -> Option<(usize, NodeId)> {
-        self.marks.iter().find_map(|(span, mark)| {
-            let inside = node == span.element || node == span.text;
-            inside.then_some((mark.number?, span.element))
-        })
+    /// The marks of the row of workspaces, if it is shown, and which is the current one.
+    #[cfg(test)]
+    pub fn strip_texts(&self) -> Vec<(String, bool)> {
+        self.marks
+            .iter()
+            .map(|mark| {
+                let current = self
+                    .tree
+                    .element(mark.element)
+                    .and_then(|e| e.attr("class"))
+                    .is_some_and(|class| class.split(' ').any(|c| c == "current"));
+                (self.tree.text_content(mark.element), current)
+            })
+            .collect()
     }
 
     /// Take the row as it is for the next frame's starting point: an editor that is
     /// another one does not count as a change.
     pub fn forget_row(&mut self) {
-        self.row_seen = None;
+        self.commands_seen = None;
         self.row_until = None;
     }
 
@@ -257,9 +301,10 @@ impl Chrome {
         let pad = (4.0 * scale).round();
         let gap = scale.round().max(1.0);
         let style = format!(
-            "font-size: {font_px}px; --line: {}px; --cell: {}px; --pad: {pad}px; \
-             --half-pad: {}px; --gap: {gap}px; --corner-pad: {}px",
+            "font-size: {font_px}px; --line: {}px; --mode-line: {}px; --cell: {}px; \
+             --pad: {pad}px; --half-pad: {}px; --gap: {gap}px; --corner-pad: {}px",
             m.line_h,
+            mode_line_height(m.line_h),
             m.cell_w,
             (pad / 2.0).floor(),
             self.corner.max(pad),
@@ -273,8 +318,16 @@ impl Chrome {
         let echo_height = (m.line_h + pad).min(height);
         let echo_top = height - echo_height;
         let text_top = pad.min(echo_top);
-        let fit = ((echo_top - text_top) / m.line_h).floor() as usize;
-        frame.mode_line = fit >= 2;
+        let room = echo_top - text_top;
+        let fit = (room / m.line_h).floor() as usize;
+        // The mode line, taller than a line, comes once a text row is left besides it.
+        let mode_h = mode_line_height(m.line_h);
+        frame.mode_line = room >= m.line_h + mode_h;
+        // The rows for text and candidates besides the mode line.
+        let below = match frame.mode_line {
+            true => ((room - mode_h) / m.line_h).floor() as usize,
+            false => fit,
+        };
         // The prompt, and the messages, are the focused frame's (WIN-0018).
         let prompt = editor.minibuffer().filter(|_| target.focused);
         // As many rows as there are matches, up to the rows the setting gives of the text
@@ -288,7 +341,7 @@ impl Chrome {
                 n => n.min(most),
             }
         });
-        let rows = wanted.min(fit.saturating_sub(1 + usize::from(frame.mode_line)));
+        let rows = wanted.min(below.saturating_sub(1));
         frame.prompt = prompt.is_some();
 
         let now = self.clock.unwrap_or_else(std::time::Instant::now);
@@ -307,9 +360,27 @@ impl Chrome {
         let cells = ((width - 2.0 * pad) / m.cell_w).floor().max(1.0) as usize;
         let panel_rows = (fit / 3).saturating_sub(1).min(MAX_ROWS);
         self.which.sync(&mut self.tree, which, cells, panel_rows);
-        match prompt {
-            Some(prompt) => self.sync_candidates(editor, prompt, rows, m.line_h, &mut frame),
-            None => {
+        // The list after s-h, s-l, s-j or s-k (R88), in the candidates' rows while no prompt
+        // is open; the engine comes back when it is to go.
+        let selected = windows.iter().find(|w| w.selected).map(|w| w.buffer);
+        let list = self.transient_list(editor, target.workspace, selected, now);
+        if let Some(until) = self.row_until {
+            let due = frame.mode_line_due.map_or(until, |due| due.min(until));
+            frame.mode_line_due = Some(due);
+        }
+        let strip = match &list {
+            Some(Transient::Row(marks)) if prompt.is_none() && below > 1 => marks.as_slice(),
+            _ => &[],
+        };
+        self.sync_strip(strip);
+        match (prompt, list) {
+            (Some(prompt), _) => self.sync_candidates(editor, prompt, rows, m.line_h, &mut frame),
+            (None, Some(Transient::List(list))) => {
+                self.serial = None;
+                let room = most.min(below.saturating_sub(1));
+                self.sync_list(&list, room, m.line_h);
+            }
+            (None, _) => {
                 self.serial = None;
                 self.set_rows(0);
                 self.show(self.candidates, "", false);
@@ -338,58 +409,107 @@ impl Chrome {
         }
         self.show(self.prompt.element, "prompt", frame.prompt);
         self.show(self.input, "", frame.prompt);
-        if let Some(until) = self.sync_workspaces(editor, target.workspace, now) {
-            let due = frame.mode_line_due.map_or(until, |due| due.min(until));
-            frame.mode_line_due = Some(due);
-        }
         frame
     }
 
-    /// The row of workspaces at `now`: one mark per workspace, the current one marked, a
-    /// waiting one with a dot; shown for [`ROW_SHOWN`] after it changed. Returns when it
-    /// goes, while it is shown.
-    fn sync_workspaces(
+    /// The list at `now`, shown for [`ROW_SHOWN`] after a change, in the rows a prompt's
+    /// candidates take (R88): of the workspaces after they change (s-h, s-l), or of the
+    /// workspace's buffers after the selected window, showing `buffer`, showed another of
+    /// them (s-j, s-k). `None` while nothing is shown. How the workspaces are shown, if at
+    /// all, is the setting `workspace-preview`'s.
+    fn transient_list(
         &mut self,
         editor: &Editor,
         workspace: NodeId,
+        buffer: Option<BufferId>,
         now: Instant,
-    ) -> Option<Instant> {
-        let row = workspace_row_for(editor, workspace);
-        if self.row_seen.as_ref().is_some_and(|seen| *seen != row) {
-            self.row_until = Some(now + ROW_SHOWN);
+    ) -> Option<Transient> {
+        // Only after the commands of s-h, s-l, s-j and s-k (and s-H, s-L, which make a
+        // workspace): no other change of buffer or window brings it up.
+        let ended = editor.commands_ended();
+        if self.commands_seen.is_some_and(|seen| seen != ended) {
+            match editor.last_command() {
+                Some(
+                    "next-buffer"
+                    | "previous-buffer"
+                    | "workspace-next-buffer"
+                    | "workspace-previous-buffer",
+                ) => {
+                    self.row_until = Some(now + ROW_SHOWN);
+                    self.row_of_buffers = true;
+                }
+                Some(
+                    "workspace-left" | "workspace-right" | "workspace-new" | "workspace-new-left",
+                ) => {
+                    self.row_until = Some(now + ROW_SHOWN);
+                    self.row_of_buffers = false;
+                }
+                _ => {}
+            }
         }
-        self.row_seen = Some(row.clone());
-        let shown = self.row_until.is_some_and(|until| now < until);
-        if !shown {
+        self.commands_seen = Some(ended);
+        if !self.row_until.is_some_and(|until| now < until) {
             self.row_until = None;
+            return None;
         }
-        let row = if shown { row } else { Vec::new() };
-        while self.marks.len() > row.len() {
-            let (span, _) = self.marks.pop().expect("not empty");
-            self.tree.remove(span.element).expect("a mark of this tree");
+        Some(match (self.row_of_buffers, buffer) {
+            (true, Some(buffer)) => Transient::List(buffer_list(editor, workspace, buffer)),
+            _ => match editor.workspace_preview() {
+                WorkspacePreview::Row => Transient::Row(workspace_row_for(editor, workspace)),
+                WorkspacePreview::List => Transient::List(workspace_list(editor, workspace)),
+                WorkspacePreview::None => {
+                    self.row_until = None;
+                    return None;
+                }
+            },
+        })
+    }
+
+    /// Show `marks` side by side in the row of workspaces; without any it is hidden.
+    fn sync_strip(&mut self, marks: &[RowMark]) {
+        self.show(self.strip, "", !marks.is_empty());
+        while self.marks.len() > marks.len() {
+            let mark = self.marks.pop().expect("not empty");
+            self.tree.remove(mark.element).expect("a mark of this tree");
         }
-        while self.marks.len() < row.len() {
-            let span = span(&mut self.tree, self.workspaces, "ws", "");
-            self.marks.push((span, row[self.marks.len()].clone()));
+        while self.marks.len() < marks.len() {
+            self.marks.push(span(&mut self.tree, self.strip, "ws", ""));
         }
-        for (index, mark) in row.into_iter().enumerate() {
-            let span = self.marks[index].0;
-            let text = match mark.waiting {
-                true => format!("{} \u{25CF}", mark.text),
-                false => mark.text.clone(),
-            };
-            set_chrome_text(&mut self.tree, span.text, &text);
+        for (index, mark) in marks.iter().enumerate() {
+            let shown = self.marks[index];
+            set_chrome_text(&mut self.tree, shown.text, &mark.text);
             let class = match (mark.current, mark.waiting) {
                 (true, true) => "current waiting",
                 (true, false) => "current",
                 (false, true) => "waiting",
                 (false, false) => "",
             };
-            self.class(span.element, class);
-            self.marks[index].1 = mark;
+            self.class(shown.element, class);
         }
-        self.show(self.workspaces, "", shown);
-        self.row_until
+    }
+
+    /// Fill `rows` candidate rows with `list`, the current item among them, drawn as the
+    /// selected candidate is.
+    fn sync_list(&mut self, list: &[ListItem], rows: usize, line_h: f32) {
+        let rows = rows.min(list.len());
+        self.show(self.candidates, "", rows > 0);
+        let height = format!("height: {}px", rows as f32 * line_h);
+        self.tree
+            .set_attr(self.candidates, "style", Some(&height))
+            .expect("an element of this tree");
+        let here = list.iter().position(|item| item.current).unwrap_or(0);
+        let first = here
+            .saturating_sub(rows / 2)
+            .min(list.len().saturating_sub(rows));
+        self.set_rows(rows);
+        for (index, item) in list.iter().skip(first).take(rows).enumerate() {
+            let row = self.rows[index];
+            set_chrome_text(&mut self.tree, row.text.text, &item.text);
+            set_chrome_text(&mut self.tree, row.annotation.text, &item.annotation);
+            let class = if item.current { "selected" } else { "" };
+            self.class(row.text.element, class);
+            self.class(row.annotation.element, class);
+        }
     }
 
     /// Make there be exactly `count` candidate rows.

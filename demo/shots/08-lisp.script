@@ -1,0 +1,40 @@
+# Lisp: define a command in *scratch*, bind it, evaluate it, use it, ask about its key.
+size {width} {height}
+sleep 4000
+film {frames} {fps}
+sleep 800
+pace 25 55
+key SPC x
+sleep 600
+key G o
+type (define-command shout #:effect reversible
+key RET
+key SPC SPC
+type "Upcase the word at point."
+key RET
+key SPC SPC
+type (define w (word-at))
+key RET
+key SPC SPC
+type (delete-region (first w) (second w))
+key RET
+key SPC SPC
+type (insert (string-upcase (third w))))
+key RET
+type (keymap-set global-map "C-c u" 'shout)
+key ESC
+sleep 500
+pace 100 180
+key SPC e b
+sleep 1200
+key o
+type hello edom
+key ESC
+key b
+sleep 400
+key C-c u
+sleep 1200
+key C-h k C-c u
+sleep 3500
+film stop
+quit

@@ -792,6 +792,116 @@ fn private_pages_are_locked_down_unless_the_owner_says_not() {
     assert!(!ed.web_private_lockdown());
 }
 
+/// Pages may fill the screen unless the owner turns `web-fullscreen` off; the host reads it
+/// when it makes a page's view.
+// spec: web/browser-security#R102
+#[test]
+fn pages_may_fill_the_screen_unless_the_owner_says_not() {
+    let mut ed = editor();
+    assert!(ed.web_fullscreen());
+    ed.set_setting("web-fullscreen", edom_core::Value::Bool(false))
+        .unwrap();
+    assert!(!ed.web_fullscreen());
+}
+
+/// What the host was asked to open in another application.
+fn opened_externally(ed: &mut Editor) -> Vec<(String, String)> {
+    ed.take_web_commands()
+        .into_iter()
+        .filter_map(|c| match c {
+            WebCommand::OpenExternally { url, application } => Some((url, application)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `&` opens the page in Safari, or in the browser `web-external-browser` names; only an
+/// http or https page, and only by the owner's doing.
+// spec: web/browser-security#R103
+#[test]
+fn the_owner_opens_a_page_in_another_browser() {
+    let mut ed = editor();
+    ed.set_evil(true);
+    let page = open(&mut ed, "https://news.example/story?a=1");
+    key(&mut ed, "&");
+    let safari = "com.apple.Safari".to_owned();
+    let story = "https://news.example/story?a=1".to_owned();
+    assert_eq!(opened_externally(&mut ed), [(story.clone(), safari)]);
+    assert_eq!(
+        ed.message(),
+        Some("Opening https://news.example/story?a=1 in com.apple.Safari")
+    );
+    let set = |ed: &mut Editor, id: &str| {
+        ed.set_setting("web-external-browser", edom_core::Value::Str(id.into()))
+    };
+    set(&mut ed, "org.mozilla.firefox").unwrap();
+    key(&mut ed, "&");
+    let firefox = "org.mozilla.firefox".to_owned();
+    assert_eq!(opened_externally(&mut ed), [(story, firefox)]);
+    for bad in [
+        "",
+        "Safari",
+        "-a com.apple.Safari",
+        "/Applications/Safari.app",
+    ] {
+        assert!(set(&mut ed, bad).is_err(), "{bad:?}");
+    }
+    // Nothing a page can say or do gets here: its own schemes stay refused.
+    assert!(!ed.web_navigation(page, "x-apple.systempreferences:", true, false));
+    assert!(!ed.web_navigation(page, "mailto:a@b.example", true, false));
+    assert!(opened_externally(&mut ed).is_empty());
+}
+
+/// On Apple's sign-in the owner is told how to get Touch ID, and `&` opens the page that
+/// began the sign-in, in this buffer's history or the opener of the window, not Apple's.
+// spec: web/browser-security#R103
+#[test]
+fn an_apple_sign_in_is_begun_again_in_the_other_browser() {
+    let mut ed = editor();
+    ed.set_evil(true);
+    let begun = "https://login.example/login?next_url=%2Fa%2F123";
+    let apple = "https://appleid.apple.com/auth/authorize?client_id=example&state=s";
+    let page = open(&mut ed, begun);
+    assert!(ed.web_navigation(page, apple, true, false));
+    for phase in [WebPhase::Started, WebPhase::Committed, WebPhase::Finished] {
+        ed.web_event(
+            page,
+            WebEvent::State {
+                phase,
+                url: Some(apple.to_owned()),
+                title: None,
+                loading: phase != WebPhase::Finished,
+                history: vec![begun.to_owned(), apple.to_owned()],
+                index: 1,
+            },
+        );
+    }
+    let said = ed.message().unwrap_or_default().to_owned();
+    assert!(
+        said.starts_with("Touch ID for Apple sign-in works only in Safari"),
+        "{said}"
+    );
+    key(&mut ed, "&");
+    let urls = |ed: &mut Editor| -> Vec<String> {
+        opened_externally(ed)
+            .into_iter()
+            .map(|(url, _)| url)
+            .collect()
+    };
+    assert_eq!(urls(&mut ed), [begun]);
+    // In a window of its own: the page that opened it.
+    let opener = open(&mut ed, "https://shop.example/account");
+    let window = ed.web_popup(opener, apple).expect("a window");
+    arrive(&mut ed, window, apple);
+    key(&mut ed, "&");
+    assert_eq!(urls(&mut ed), ["https://shop.example/account"]);
+    // A host that only looks like Apple's is a page like any other.
+    let fake = "https://appleid.apple.com.example/auth/authorize";
+    open(&mut ed, fake);
+    key(&mut ed, "&");
+    assert_eq!(urls(&mut ed), [fake]);
+}
+
 /// A page opens at most 5 buffers by Command-click in 10 s; a sixth is not opened.
 // spec: web/browser-security#R33
 #[test]

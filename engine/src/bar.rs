@@ -8,7 +8,7 @@
 //! ```text
 //! modeline                        (crate::modeline)
 //!   progress                      absolute, along the top edge; hidden when nothing loads
-//!   state  span.workspace  span.place
+//!   state  span.workspace
 //!   bar                           hidden for a buffer that is not a page
 //!     lock > shackle, case        the padlock, drawn as two boxes in the text colour
 //!     span.security               "not secure" or "mixed", in the warning colour

@@ -278,3 +278,55 @@ fn normal_state_scroll_keys_move_a_terminals_view() {
         "<prior> one line"
     );
 }
+
+// spec: platform/terminals#R177
+#[test]
+fn a_full_screen_program_that_asks_for_no_shape_gets_the_insert_state_bar() {
+    let Some(mut engine) = engine("a_full_screen_program_gets_the_bar") else {
+        return;
+    };
+    engine.session_mut().run_command("terminal", None);
+    let term = engine.editor().current_buffer();
+    frame(&mut engine);
+    assert!(until(&mut engine, |e| !e
+        .editor()
+        .buffer(term)
+        .map(|b| b.text())
+        .unwrap_or_default()
+        .trim()
+        .is_empty()));
+    // The cursor's pixels in the theme's cursor colour, inside the cell the pane says it
+    // is in: a bar covers under a third of the cell, a block over half.
+    let lit = |engine: &mut Engine| {
+        let drawn = frame(engine);
+        let cursor = engine.renderer().theme().cursor & 0xFF_FFFF;
+        let r = engine.terminal_panes()[0].cursor.expect("a cursor");
+        let mut n = 0;
+        for y in r.y..r.y + r.height {
+            for x in r.x..r.x + r.width {
+                n +=
+                    usize::from(drawn.pixels[(y * drawn.width + x) as usize] & 0xFF_FFFF == cursor);
+            }
+        }
+        (n, (r.width * r.height) as usize)
+    };
+    // The alternate screen, and no shape asked for, as Claude Code runs.
+    type_line(&mut engine, "printf '\\033[?1049h'; echo FULL");
+    assert!(until(&mut engine, |e| has_line(e, term, "FULL")));
+    assert!(until(&mut engine, |e| e
+        .editor()
+        .terminal_grid(term)
+        .is_some_and(|grid| grid.alternate_screen)));
+    let (n, cell) = lit(&mut engine);
+    assert!(n > 0 && n < cell / 3, "a bar: {n} of {cell}");
+    // A shape the program asks for is kept, as vim's.
+    type_line(&mut engine, "printf '\\033[2 q'; echo BLOCK");
+    assert!(until(&mut engine, |e| has_line(e, term, "BLOCK")));
+    let (n, cell) = lit(&mut engine);
+    assert!(n > cell / 2, "a block: {n} of {cell}");
+    // The default asked for again: the bar.
+    type_line(&mut engine, "printf '\\033[0 q'; echo DEFAULT");
+    assert!(until(&mut engine, |e| has_line(e, term, "DEFAULT")));
+    let (n, cell) = lit(&mut engine);
+    assert!(n > 0 && n < cell / 3, "a bar again: {n} of {cell}");
+}

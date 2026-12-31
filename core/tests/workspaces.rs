@@ -135,6 +135,34 @@ fn the_minibuffer_stays_under_the_root_and_belongs_to_no_workspace() {
 
 // spec: core/windows#R9, core/windows#R10
 #[test]
+fn starter_scratch_survives_a_restore_and_a_split_until_its_last_view_is_replaced() {
+    let mut ed = example_config::editor();
+    keys(&mut ed, "s-L");
+    let saved = edom_core::SavedSession::from_text(&ed.session().to_text()).unwrap();
+    let mut ed = example_config::editor();
+    assert!(ed.restore_session(&saved).is_empty());
+    let scratch = ed.current_buffer();
+    let split = ed
+        .split_window(ed.selected_window(), edom_core::Direction::Right, None)
+        .unwrap();
+    let other = ed.create_buffer("working");
+    ed.switch_to_buffer(other).unwrap();
+    assert_eq!(ed.window_buffer(split), Some(scratch));
+    ed.set_window_buffer(split, other).unwrap();
+    assert!(ed.buffer(scratch).is_none());
+
+    // A scratch that was edited, even back to empty, still has undo history.
+    keys(&mut ed, "s-L");
+    let scratch = ed.current_buffer();
+    type_str(&mut ed, "x");
+    keys(&mut ed, "C-/");
+    assert!(ed.text().is_empty());
+    switch_buffer(&mut ed, "another");
+    assert!(ed.buffer(scratch).is_some());
+}
+
+// spec: core/windows#R9, core/windows#R10
+#[test]
 fn cmd_shift_l_and_h_make_workspaces_and_cmd_l_and_h_step_through_the_row() {
     let mut ed = example_config::editor();
     let home = ed.current_workspace();
@@ -198,7 +226,7 @@ fn cmd_shift_l_and_h_make_workspaces_and_cmd_l_and_h_step_through_the_row() {
 
 // spec: core/windows#R12
 #[test]
-fn the_row_has_two_ends_does_not_wrap_and_nothing_is_made_by_moving() {
+fn the_row_wraps_and_nothing_is_made_by_moving() {
     let mut ed = example_config::editor();
     let home = ed.current_workspace();
     let nodes = ed.tree().len();
@@ -218,19 +246,20 @@ fn the_row_has_two_ends_does_not_wrap_and_nothing_is_made_by_moving() {
 
     keys(&mut ed, "s-L");
     let right = ed.current_workspace();
-    // At the right end: no wrap to the first.
+    // At the right end: on to the first.
     keys(&mut ed, "s-l");
+    assert_eq!(ed.current_workspace(), home);
+    // At the left end: on to the last.
+    keys(&mut ed, "s-h");
     assert_eq!(ed.current_workspace(), right);
-    assert_eq!(
-        ed.message(),
-        Some("No workspace to the right; workspace-new makes one")
-    );
-    keys(&mut ed, "s-h s-h");
+    keys(&mut ed, "s-h");
     assert_eq!(ed.current_workspace(), home);
     assert_eq!(ed.workspace_count(), 2);
-    assert_eq!(ed.step_workspace(5), Ok(None));
-    assert_eq!(ed.step_workspace(1), Ok(Some(right)));
-    assert_eq!(ed.step_workspace(i64::MIN), Ok(None));
+    assert_eq!(ed.step_workspace(5), Ok(Some(right)));
+    assert_eq!(ed.step_workspace(2), Ok(Some(right)));
+    assert_eq!(ed.step_workspace(i64::MIN), Ok(Some(right)));
+    assert_eq!(ed.step_workspace(-1), Ok(Some(home)));
+    assert_eq!(ed.workspace_count(), 2);
 }
 
 #[test]
@@ -277,13 +306,15 @@ fn counts_step_several_places_or_not_at_all() {
     keys(&mut ed, "2 s-h");
     assert_eq!(place(&ed), 1);
     assert_eq!(ed.prefix_arg(), None, "the count was used up");
-    // Past the end there is no workspace: nothing happens.
+    // Past the end the count goes on from the other end: 1 + 9 is place 0 of 5.
     keys(&mut ed, "9 s-l");
+    assert_eq!(place(&ed), 0);
+    keys(&mut ed, "2 s-h");
+    assert_eq!(place(&ed), 3);
+    keys(&mut ed, "2 s-l");
+    assert_eq!(place(&ed), 0);
+    keys(&mut ed, "s-l");
     assert_eq!(place(&ed), 1);
-    assert_eq!(
-        ed.message(),
-        Some("No workspace to the right; workspace-new makes one")
-    );
     assert_eq!(ed.workspace_count(), 5);
 
     // Emacs: the prefix argument. A negative one goes the other way, zero stays. Insert
@@ -364,7 +395,11 @@ fn cmd_j_and_k_cycle_through_the_workspaces_buffers() {
         seen.push(ed.current_buffer());
     }
     assert_eq!(seen, [1, a, b, 1]);
-    assert_eq!(ed.message(), Some("*scratch*"));
+    assert_eq!(
+        ed.message(),
+        None,
+        "the mode line names it; the echo line says nothing"
+    );
     assert_eq!(keys(&mut ed, "s-k"), ran("previous-buffer"));
     assert_eq!(ed.current_buffer(), b);
     keys(&mut ed, "2 s-k");
@@ -518,9 +553,10 @@ fn each_workspace_has_its_own_current_buffer_and_buffer_order() {
     switch_buffer(&mut ed, "b1");
     let b1 = ed.current_buffer();
     assert_eq!(ed.buffer_workspace(b1), Some(right));
-    assert_eq!(ed.recent_buffers(), [b1, scratch]);
-    assert_eq!(ed.last_buffer(), Some(scratch));
-    assert_eq!(ed.workspace_buffers(right), [scratch, b1]);
+    assert!(ed.buffer(scratch).is_none());
+    assert_eq!(ed.recent_buffers(), [b1]);
+    assert_eq!(ed.last_buffer(), None);
+    assert_eq!(ed.workspace_buffers(right), [b1]);
     assert_eq!(ed.workspace_buffers(home), [1, a1, a2]);
 
     // Home shows what it showed, in the order it was used.
@@ -534,7 +570,7 @@ fn each_workspace_has_its_own_current_buffer_and_buffer_order() {
     // And so does the other one; home's switch did not disturb it.
     keys(&mut ed, "s-l");
     assert_eq!(ed.current_buffer(), b1);
-    assert_eq!(ed.recent_buffers(), [b1, scratch]);
+    assert_eq!(ed.recent_buffers(), [b1]);
     assert_eq!(ed.workspace_current_buffer(home), Some(a1));
     assert_eq!(ed.workspace_current_buffer(right), Some(b1));
 
@@ -559,22 +595,22 @@ fn buffer_commands_act_on_the_current_workspace() {
     // switch-to-buffer offers this workspace's buffers only, by all three keys.
     for key in ["SPC ,", "SPC b b", "C-x b", "SPC TAB b"] {
         keys(&mut ed, key);
-        assert_eq!(matches(&ed), ["b1", "*scratch*", "b2"], "{key}");
+        assert_eq!(matches(&ed), ["b1", "b2"], "{key}");
         keys(&mut ed, "C-g");
     }
     // kill-buffer too.
     keys(&mut ed, "C-x k");
-    assert_eq!(matches(&ed), ["b2", "b1", "*scratch*"]);
+    assert_eq!(matches(&ed), ["b2", "b1"]);
     keys(&mut ed, "C-g");
 
     // next-buffer and previous-buffer cycle through them in creation order.
     assert_eq!(ed.current_buffer(), b2);
     let mut seen = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..2 {
         assert_eq!(keys(&mut ed, "SPC b ]"), ran("next-buffer"));
         seen.push(ed.current_buffer());
     }
-    assert_eq!(seen, [scratch, b1, b2]);
+    assert_eq!(seen, [b1, b2]);
     assert_eq!(keys(&mut ed, "SPC b ["), ran("previous-buffer"));
     assert_eq!(ed.current_buffer(), b1);
 
@@ -596,7 +632,8 @@ fn buffer_commands_act_on_the_current_workspace() {
     // SPC x is this workspace's scratch.
     keys(&mut ed, "ESC");
     assert_eq!(keys(&mut ed, "SPC x"), ran("scratch-buffer"));
-    assert_eq!(ed.current_buffer(), scratch);
+    assert_ne!(ed.current_buffer(), scratch);
+    assert_eq!(ed.buffer_name(ed.current_buffer()), Some("*scratch*"));
 
     // A workspace with one buffer has no other buffer to go to.
     keys(&mut ed, "s-L");
@@ -627,10 +664,7 @@ fn a_buffer_of_any_workspace_is_reached_with_its_workspace_name() {
         ed.minibuffer().unwrap().prompt(),
         "Switch to buffer (any workspace): "
     );
-    assert_eq!(
-        matches(&ed),
-        ["side/b1", "side/*scratch*", "1/a1", "1/*scratch*"]
-    );
+    assert_eq!(matches(&ed), ["side/b1", "1/a1", "1/*scratch*"]);
     type_str(&mut ed, "a1");
     assert_eq!(keys(&mut ed, "RET"), ran("switch-to-buffer-any-workspace"));
     assert_eq!(place(&ed), 0);
@@ -693,12 +727,13 @@ fn killing_a_workspaces_last_buffer_leaves_a_scratch_buffer_in_it() {
     find(&mut ed, "notes.txt");
     let notes = ed.current_buffer();
 
-    // Killing goes to the workspace's other buffer, not to another workspace.
+    // The starter was replaced, so killing the file makes a fresh scratch here.
     assert_eq!(
         ed.run_command("kill-current-buffer", None),
         ran("kill-current-buffer")
     );
-    assert_eq!(ed.current_buffer(), scratch);
+    assert!(ed.buffer(scratch).is_none());
+    assert_eq!(ed.buffer_name(ed.current_buffer()), Some("*scratch*"));
     assert_eq!(ed.current_workspace(), right);
     assert!(ed.buffer(notes).is_none());
 
@@ -1487,7 +1522,7 @@ fn a_buffer_moves_to_another_workspace_and_the_window_shows_the_next() {
     };
     assert_eq!(names(0), ["*scratch*", "a1"]);
     // In the order the buffers were made, as `s-j` and the mode line's place have them.
-    assert_eq!(names(1), ["a2", "*scratch*"]);
+    assert_eq!(names(1), ["a2"]);
     let mut back = example_config::editor();
     back.restore_session(&session);
     let side = back.find_workspace("side").unwrap();

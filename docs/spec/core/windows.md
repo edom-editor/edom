@@ -86,6 +86,7 @@ Emacs-named, defined always:
 | `make-frame` | local | `C-x 5 2` | R51. |
 | `delete-frame` | external | `C-x 5 0` | R53. |
 | `other-frame` | local | `C-x 5 o` | R52. |
+| `toggle-frame-fullscreen` | local | `<f11>`, `C-s-f` | R88. |
 | `workspace-left`, `workspace-right` | local | none | R12. |
 | `workspace-new`, `workspace-new-left` | local | `SPC TAB n` (first, leader) | R10. |
 | `workspace-next`, `workspace-previous` | local | `SPC TAB ]`, `SPC TAB [` | R13. |
@@ -98,6 +99,7 @@ Emacs-named, defined always:
 | `workspace-move-buffer` | local | none | R17. Prompt `Move buffer to workspace: `. |
 | `switch-to-buffer-any-workspace` | local | none | R18. |
 | `next-buffer`, `previous-buffer` | local | `C-x <right>`, `C-x <left>`; `SPC b ]`, `SPC b [` | R19. |
+| `workspace-next-buffer`, `workspace-previous-buffer` | local | none | R89. |
 
 ### Settings
 
@@ -185,15 +187,18 @@ selected window's buffer and point (R7). Lisp reaches windows only by running th
   make a frame while the minibuffer is active`, `Cannot change frames while the minibuffer is
   active`).
 - **R9.** `create_workspace(i)` MUST insert a workspace with a new empty `*scratch*` at place
-  `min(i, len)` without making it current.
+  `min(i, len)` without making it current. Showing another buffer owned by that workspace
+  retires the starter once its last view is replaced, provided it is still empty, has
+  its original name, and has no undo history. An explicitly created scratch buffer is kept.
 - **R10.** `workspace-new` / `workspace-new-left` MUST insert a workspace after / before the
   current one and make it current.
 - **R11.** `workspace-rename` MUST rename the current workspace (R4) and say `Workspace NAME`;
   the prompt's initial input is the current name if it was given one, else empty.
 - **R12.** `workspace-right` / `workspace-left` with count n (default 1) MUST go n places
-  right / left among the workspaces no other frame shows, in row order, without wrapping and
-  without creating; where there is none, nothing changes and the echo area says `No workspace
-  to the right; workspace-new makes one` (left: `…; workspace-new-left makes one`).
+  right / left among the workspaces no other frame shows, in row order, wrapping around the
+  ends (past the last is the first) and without creating; with fewer than two such
+  workspaces nothing changes and the echo area says `No workspace to the right; workspace-new
+  makes one` (left: `…; workspace-new-left makes one`).
 - **R13.** `workspace-next` / `workspace-previous` MUST step by the count (default 1) among
   the workspaces no other frame shows, wrapping. With fewer than two such workspaces nothing
   changes and the echo area says `No other workspace` (one frame) or `No other workspace that
@@ -605,6 +610,15 @@ Frames and an open prompt:
   fail as R28 does when the window spans the window area along `axis`. The command fits the
   selected window along `window_split_axis`, between 1 and the whole window area, and fails
   with `The window fills the window area` for an only window.
+- **R89.** `workspace-next-buffer` and `workspace-previous-buffer` MUST show in the selected
+  window the buffer N places after (before) the current one among the current workspace's
+  buffers in `buffer_cycle_in` order (the order `next-buffer`'s list shows, creation
+  order), wrapping, N the prefix argument or 1; a current buffer not among them counts as
+  just before the first (after the last). With fewer than two they say `No other buffer`.
+- **R88.** `toggle-frame-fullscreen` (Emacs's name and `<f11>`, macOS's `C-s-f`) MUST ask
+  the front end (`Requests::fullscreen`) to take the focused frame into the system's full
+  screen, a Space of its own, or out of it when it is there; a front end without windows
+  ignores it.
 
 ## 5. State and persistence
 
@@ -683,8 +697,8 @@ By attacker (`docs/threat-model.md`):
 | R6 | `core/tests/workspaces.rs::find_file_goes_to_the_workspace_where_the_file_is_open`, `core/tests/workspaces.rs::buffer_commands_act_on_the_current_workspace` |
 | R7 | `core/tests/windows.rs::a_lisp_invocation_names_the_selected_windows_buffer_and_point` |
 | R8 | `core/tests/workspaces.rs::workspaces_cannot_be_switched_while_a_prompt_is_open` |
-| R9, R10 | `core/tests/workspaces.rs::workspace_new_goes_to_the_right_of_the_current_one`, `core/tests/workspaces.rs::cmd_shift_l_and_h_make_workspaces_and_cmd_l_and_h_step_through_the_row` |
-| R12 | `core/tests/workspaces.rs::the_row_has_two_ends_does_not_wrap_and_nothing_is_made_by_moving`, `core/tests/workspaces.rs::counts_step_several_places_or_not_at_all`, `core/tests/frames.rs::cycling_passes_over_the_workspaces_other_frames_show` |
+| R9, R10 | `core/tests/workspaces.rs::workspace_new_goes_to_the_right_of_the_current_one`, `core/tests/workspaces.rs::cmd_shift_l_and_h_make_workspaces_and_cmd_l_and_h_step_through_the_row`, `core/tests/workspaces.rs::starter_scratch_survives_a_restore_and_a_split_until_its_last_view_is_replaced` |
+| R12 | `core/tests/workspaces.rs::the_row_wraps_and_nothing_is_made_by_moving`, `core/tests/workspaces.rs::counts_step_several_places_or_not_at_all`, `core/tests/frames.rs::cycling_passes_over_the_workspaces_other_frames_show` |
 | R13, R14 | `core/tests/workspaces.rs::next_previous_and_select_use_the_order_of_the_row`, `core/tests/frames.rs::cycling_with_no_workspace_free_says_so` |
 | R14a (frames) | `core/tests/frames.rs::the_picker_focuses_the_frame_that_shows_a_workspace` |
 | R15 | `core/tests/workspaces.rs::a_workspace_moves_along_the_row` |
@@ -705,7 +719,7 @@ By attacker (`docs/threat-model.md`):
 | R36 | `core/tests/windows.rs::two_windows_on_one_buffer_have_their_own_points`, `core/tests/windows.rs::window_points_follow_edits_like_markers` (property), `core/tests/windows.rs::a_failed_batch_leaves_the_other_windows_points_alone`, `core/tests/windows.rs::undo_moves_the_selected_windows_point_and_keeps_the_others_valid`, `core/tests/frames.rs::both_frames_show_the_buffer_each_with_its_own_point` |
 | R37, switching | `core/tests/windows.rs::switching_buffers_changes_the_selected_window_only` |
 | R38 | `core/tests/windows.rs::other_window_commands_use_another_window_or_make_one` |
-| R40 | `core/tests/windows.rs::each_window_scrolls_on_its_own_and_keeps_its_point_in_view`, `core/tests/windows.rs::evil_scrolling_moves_the_selected_windows_view_with_point` |
+| R40 | `core/tests/windows.rs::each_window_scrolls_on_its_own_and_keeps_its_point_in_view`, `core/tests/windows.rs::evil_scrolling_moves_the_selected_windows_view_with_point`, `core/tests/windows.rs::j_and_k_scroll_only_after_crossing_the_visible_edge` |
 | R40a | `core/tests/windows.rs::the_wheel_scrolls_a_window_and_drags_point_along_only_when_it_would_leave`, `core/tests/windows.rs::a_rendered_pages_scroll_requests_go_to_the_front_end_by_window` |
 | R40c, layout views | `core/tests/windows.rs::the_layout_is_a_tree_of_splits_with_shares_and_views` |
 | R59 | `core/tests/windows.rs::evil_moves_with_counts_cycles_and_jumps` |
@@ -781,6 +795,8 @@ Fitting (2026-11-25):
 | Rule | Test |
 |---|---|
 | R86 | `core/tests/windows.rs::windows_are_fitted_to_their_buffers` |
+| R88 | `core/tests/windows.rs::toggle_frame_fullscreen_asks_the_front_end` |
+| R89 | `core/tests/windows.rs::workspace_next_buffer_steps_down_the_list_in_order` |
 
 ### Tests to tag
 

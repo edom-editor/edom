@@ -52,18 +52,35 @@ fn the_place_in_the_workspace_follows_next_buffer() {
     let mut editor = evil_editor_with("");
     editor.create_buffer("two");
     editor.create_buffer("three");
-    let text = mode_line_text(&editor);
-    assert_eq!((text.workspace.as_str(), text.place), ("1", Some((1, 3))));
+    let place = |editor: &Editor| editor.buffer_place_in_workspace(editor.current_buffer());
+    assert_eq!(mode_line_text(&editor).workspace, "1");
+    assert_eq!(place(&editor), Some((1, 3)));
     keys(&mut editor, "s-j");
-    assert_eq!(mode_line_text(&editor).place, Some((2, 3)));
+    assert_eq!(place(&editor), Some((2, 3)));
     keys(&mut editor, "s-j s-j");
-    assert_eq!(mode_line_text(&editor).place, Some((1, 3)), "it wraps");
+    assert_eq!(place(&editor), Some((1, 3)), "it wraps");
     keys(&mut editor, "s-k");
-    assert_eq!(mode_line_text(&editor).place, Some((3, 3)));
+    assert_eq!(place(&editor), Some((3, 3)));
     // Another workspace has buffers of its own, and its own name.
     keys(&mut editor, "s-L");
-    let text = mode_line_text(&editor);
-    assert_eq!((text.workspace.as_str(), text.place), ("2", Some((1, 1))));
+    assert_eq!(mode_line_text(&editor).workspace, "2");
+    assert_eq!(place(&editor), Some((1, 1)));
+}
+
+/// A frame counts the buffers of the workspace it shows, though another workspace is
+/// current: a second frame's row of buffers says its own place.
+// spec: engine/faces-themes#R88
+#[test]
+fn the_place_is_counted_in_the_windows_own_workspace() {
+    let mut editor = evil_editor_with("");
+    editor.create_buffer("two");
+    let first = editor.current_workspace();
+    let buffer = editor.current_buffer();
+    assert_eq!(editor.buffer_place_in(first, buffer), Some((1, 2)));
+    keys(&mut editor, "s-L");
+    assert_ne!(editor.current_workspace(), first);
+    assert_eq!(editor.buffer_place_in_workspace(buffer), None);
+    assert_eq!(editor.buffer_place_in(first, buffer), Some((1, 2)));
 }
 
 #[test]
@@ -265,11 +282,12 @@ fn a_narrow_mode_line_drops_parts_in_order_and_keeps_its_right_end() {
             assert_eq!(text.name, "main.rs", "{columns}: the name is cut last");
         }
     }
-    // Wide: all of it. 60 columns: the crumbs went first. 40: the directory, the project
-    // and the workspace's pill too (every window of the workspace names it).
+    // Wide: all of it. 60 columns: the crumbs went first. 40: the directory and the
+    // project too. 24: the workspace's box (every window of the workspace names it).
     assert_eq!(shown[0], (120, true, true, true, false));
     assert!(!shown[2].1, "no crumbs at 60 columns: {shown:?}");
-    assert_eq!(shown[3], (40, false, false, false, true), "{shown:?}");
+    assert_eq!(shown[3], (40, false, false, false, false), "{shown:?}");
+    assert_eq!(shown[4], (24, false, false, false, true), "{shown:?}");
 
     // Two windows side by side, 40 columns each: each keeps its mode in view.
     keys(&mut editor, "C-w v");
@@ -318,7 +336,6 @@ fn the_name_is_cut_last() {
     let mut text = ModeLineText {
         state: Some(StateBlock::Normal),
         workspace: "notes".to_owned(),
-        place: Some((2, 5)),
         name: "a-rather-long-file-name.rs".to_owned(),
         dir: "src/deep/down".to_owned(),
         position: "120:4  42%".to_owned(),
@@ -358,11 +375,79 @@ fn the_name_is_cut_last() {
     assert_eq!(wide.segments.len(), 2);
     super::super::fit::fit_mode_line(&mut text, 30, crumbs);
     assert!(text.crumbs.is_empty() && text.dir.is_empty() && text.segments.is_empty());
-    assert!(text.workspace.is_empty() && text.place.is_none());
+    assert!(text.workspace.is_empty());
     assert_eq!(text.position, "120:4");
     assert!(text.name.ends_with('\u{2026}'), "{}", text.name);
     assert!(text.name.starts_with("a-r"), "{}", text.name);
     assert_eq!(text.mode, "Rust", "the mode stays");
+}
+
+/// Pressed for room, the directory is shortened as doom-modeline's truncate-upto-project
+/// does before it goes, and a segment (the branch) is shortened before it goes.
+// spec: engine/faces-themes#R57
+#[test]
+fn the_directory_and_the_branch_are_shortened_before_they_go() {
+    use super::super::fit::{fit_mode_line, shorten_path, shorten_segment};
+    assert_eq!(shorten_path("engine/src/view"), "e/s/view");
+    assert_eq!(shorten_path("~/edom/core"), "~/e/core");
+    assert_eq!(shorten_path("~/.config/edom"), "~/.c/edom");
+    assert_eq!(shorten_path("view"), "view");
+    assert_eq!(shorten_segment("main"), "main");
+    assert_eq!(shorten_segment("feature/mode-line"), "f/mode-line");
+    assert_eq!(
+        shorten_segment("feature/mode-line-shortening"),
+        "f/mode-line\u{2026}"
+    );
+    let branch = |text: &str| Segment {
+        name: "vc",
+        index: 0,
+        left: true,
+        priority: 20,
+        text: text.to_owned(),
+        color: None,
+        background: None,
+        italic: false,
+        bold: false,
+        icon: None,
+    };
+    let text = ModeLineText {
+        state: Some(StateBlock::Normal),
+        name: "fit.rs".to_owned(),
+        dir: "engine/src/view".to_owned(),
+        segments: vec![branch("feature/mode-line-shortening")],
+        mode: "Rust".to_owned(),
+        ..ModeLineText::default()
+    };
+    let fitted = |columns| {
+        let mut text = text.clone();
+        fit_mode_line(&mut text, columns, Vec::new());
+        (
+            text.dir.clone(),
+            text.segments.first().map(|s| s.text.clone()),
+        )
+    };
+    let full = fitted(200);
+    assert_eq!(full.0, "engine/src/view");
+    let widths: Vec<_> = (20..80).rev().map(fitted).collect();
+    // Narrower and narrower: the directory shortened, then gone; the branch shortened,
+    // then gone; never the other way round.
+    let short_dir = widths
+        .iter()
+        .position(|(dir, _)| dir == "e/s/view")
+        .expect("{widths:?}");
+    let no_dir = widths
+        .iter()
+        .position(|(dir, _)| dir.is_empty())
+        .expect("{widths:?}");
+    let short_branch = widths
+        .iter()
+        .position(|(_, b)| b.as_deref() == Some("f/mode-line\u{2026}"))
+        .expect("{widths:?}");
+    let no_branch = widths
+        .iter()
+        .position(|(_, b)| b.is_none())
+        .expect("{widths:?}");
+    assert!(short_dir < no_dir && no_dir <= short_branch && short_branch < no_branch);
 }
 
 /// A terminal waits for the owner after a bell while claude (or opencode) is in its
@@ -401,7 +486,8 @@ fn a_terminal_waits_for_the_owner_after_a_bell_or_a_notification_until_a_key() {
     assert_eq!(editor.terminal_waiting(term), None);
     assert!(!mode_line_text(&editor).waiting);
 
-    // With claude in the foreground it is.
+    // With claude, an escape program, in the foreground it is.
+    editor.set_terminal_escape_programs(["claude"]);
     processes.set_tty_foreground(0, Some("claude"));
     editor.terminal_send(term, b"c").unwrap();
     answered(&mut editor, "c");

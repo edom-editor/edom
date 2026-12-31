@@ -100,22 +100,7 @@ fn look(pid: i32, seen: &Mutex<Seen>) -> Option<String> {
         let mut seen = seen.lock().unwrap();
         seen.windows = seen.windows.max(windows.len());
     }
-    if let Some(window) = windows.iter().find(|window| window.onscreen) {
-        return Some(format!("window on the screen: {window:?}"));
-    }
-    let state = edom_webview::application_state(pid)?;
-    if state.active {
-        return Some(format!("the application is active: {state:?}"));
-    }
-    // Before winit sets it, a process that has just made its NSApplication is regular for
-    // a moment; once it has a window it must be prohibited.
-    if !windows.is_empty() && state.policy != 2 {
-        return Some(format!(
-            "the application has a window and the activation policy {} (2 is prohibited)",
-            state.policy
-        ));
-    }
-    None
+    edom_webview::visibility_problem(pid, &windows)
 }
 
 /// Run `command` invisibly, watched, to the end, as [`Command::output`] does.

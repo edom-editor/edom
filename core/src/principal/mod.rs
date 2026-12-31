@@ -285,6 +285,10 @@ const OWNER_ONLY_RESTORE: &[&str] = &["web-restore-site-data", "history-restore-
 /// ([`clears_every_site`]).
 const OWNER_ONLY_CLEAR: &[&str] = &["web-clear-profile", "clear-history"];
 
+/// The command that hands a page's address to another application: the owner's alone
+/// (spec/web/browser-security.md#R103).
+const OWNER_ONLY_EXTERNAL: &[&str] = &["web-browse-with-external-browser"];
+
 /// Whether `web-clear-site-data` with `args` would clear every site of a profile: a site
 /// that is not named (R206).
 fn clears_every_site(name: &str, args: &[Value]) -> bool {
@@ -299,6 +303,7 @@ pub(crate) fn owner_only_command(name: &str) -> bool {
         || OWNER_ONLY_LIFE.contains(&name)
         || OWNER_ONLY_RESTORE.contains(&name)
         || OWNER_ONLY_CLEAR.contains(&name)
+        || OWNER_ONLY_EXTERNAL.contains(&name)
         || crate::kmacro::MACRO_COMMANDS.contains(&name)
 }
 
@@ -344,6 +349,8 @@ pub(crate) fn owner_only_refusal(principal: &str, name: &str) -> String {
         "clears what nothing restores (a profile, the history, every site's data)"
     } else if OWNER_ONLY_RESTORE.contains(&name) {
         "puts back earlier copies of what edom keeps"
+    } else if OWNER_ONLY_EXTERNAL.contains(&name) {
+        "opens pages in other applications"
     } else {
         "quits, restarts and reloads edom"
     };

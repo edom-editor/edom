@@ -74,10 +74,10 @@ const BY_EXTENSION: &[(&str, &str, &[&str])] = &[
     (
         "--",
         "",
-        // Haskell, Agda, Lean, Lua and others.
+        // Haskell, Agda, Lean, Lua, LambekD, AnTT and others.
         &[
             "hs", "hsc", "cabal", "agda", "lagda", "lean", "lua", "sql", "elm", "purs", "idr",
-            "dhall",
+            "dhall", "lamd", "antt",
         ],
     ),
     (

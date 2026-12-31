@@ -36,6 +36,7 @@ pub mod advice;
 pub mod auto_revert;
 mod auto_save;
 mod batch;
+pub mod blink;
 pub mod blocker;
 pub mod broker;
 mod browse;
@@ -186,8 +187,9 @@ pub use command::{
 pub use command_keys::NOTHING_SELECTED;
 pub use edit_server::{
     edit_server_token_file, forward_to_running, forward_to_running_within, read_edit_server_token,
-    Forwarded, TerminalEditor, EDIT_CLIENT_LAYER, EDIT_CLIENT_LIMIT, EDIT_CLIENT_NORMAL_LAYER,
-    EDIT_REQUEST_LIMIT, EDIT_SERVER_ERROR, EDIT_SERVER_TOKEN, FORWARD_TIMEOUT, ZSH_SHIM,
+    write_zsh_shim, Forwarded, TerminalEditor, EDIT_CLIENT_LAYER, EDIT_CLIENT_LIMIT,
+    EDIT_CLIENT_NORMAL_LAYER, EDIT_REQUEST_LIMIT, EDIT_SERVER_ERROR, EDIT_SERVER_TOKEN,
+    FORWARD_TIMEOUT, ZSH_SHIM,
 };
 pub use editor::{
     buffer_layer, Editor, KeyDescription, KeyOutcome, RenderedForm, Requests, DEFAULT_LAYER,
@@ -396,7 +398,7 @@ pub use window::{
     WindowModeLine, WindowView, WINDOW_ERROR,
 };
 pub use work::{take_work, Work};
-pub use workspace::WORKSPACE_ERROR;
+pub use workspace::{WorkspacePreview, WORKSPACE_ERROR};
 
 /// The source location of the calling Rust code, for native command definitions.
 #[macro_export]

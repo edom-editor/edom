@@ -122,6 +122,9 @@ struct State {
     done: bool,
     /// What the mode line was last woken for: percent and message.
     shown: (Option<u16>, String),
+    /// The buffer the job is for, when it is for one: only that buffer's mode line shows
+    /// it ([`ProgressReporter::set_buffer`]).
+    buffer: Option<crate::BufferId>,
 }
 
 struct Shared {
@@ -154,6 +157,17 @@ impl ProgressReporter {
 
     pub fn message(&self) -> String {
         lock(&self.shared.state).message.clone()
+    }
+
+    /// The job is for `buffer` (checking its file): only that buffer's mode line shows it,
+    /// not every buffer's. The progress list and `C-g` still see it.
+    pub fn set_buffer(&self, buffer: crate::BufferId) {
+        self.change(|state| state.buffer = Some(buffer));
+    }
+
+    /// The buffer the job is for, if [`ProgressReporter::set_buffer`] said one.
+    pub fn buffer(&self) -> Option<crate::BufferId> {
+        lock(&self.shared.state).buffer
     }
 
     /// Say what it does now ("cloning github:me/foo").
@@ -383,6 +397,7 @@ use crate::command::Command;
 use crate::editor::Editor;
 use crate::here;
 use crate::mode_line::ModeLineJob;
+use crate::BufferId;
 use edom_protocol::{Effect, Value, WireError};
 
 /// Error kind of a job that was cancelled.
@@ -442,12 +457,15 @@ impl Editor {
 
     /// What the mode line's job segment shows of the reporters: the newest one, "+N" for
     /// the others.
-    pub(crate) fn progress_mode_line_job(&self) -> Option<ModeLineJob> {
+    /// The newest job reporting progress that `buffer`'s mode line shows: one for no
+    /// buffer in particular, or for `buffer`.
+    pub(crate) fn progress_mode_line_job(&self, buffer: BufferId) -> Option<ModeLineJob> {
         let running: Vec<ProgressReporter> = self
             .progress
             .running()
             .into_iter()
             .filter(|r| !r.message().is_empty())
+            .filter(|r| r.buffer().is_none_or(|own| own == buffer))
             .collect();
         let newest = running.last()?;
         let mut text = newest.message();

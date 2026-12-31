@@ -5,8 +5,9 @@ use std::sync::OnceLock;
 
 use ropey::Rope;
 use streaming_iterator::StreamingIterator;
-use tree_sitter::{Node, Query, QueryCursor, Tree};
+use tree_sitter::{Node, Query, QueryCursor, TextProvider, Tree};
 
+use crate::inline::Reading;
 use crate::Language;
 
 /// What a range of text is drawn as. The renderer gives each a colour of its theme.
@@ -156,6 +157,24 @@ fn exact(name: &str) -> Option<Option<Face>> {
 pub(crate) struct Highlights {
     pub query: Query,
     faces: Vec<Option<Face>>,
+    /// The language's second grammar, for the text inside some of its nodes (R59).
+    inline: Option<Inline>,
+}
+
+/// A language's second grammar ([`Language::inline`]), its queries compiled.
+pub(crate) struct Inline {
+    pub grammar: tree_sitter::Language,
+    /// Finds the nodes of the first grammar's tree whose text is this one's.
+    nodes: Query,
+    pub gaps: &'static str,
+    pub query: Query,
+    pub faces: Vec<Option<Face>>,
+}
+
+/// The face of each capture of `query`.
+fn capture_faces(query: &Query) -> Vec<Option<Face>> {
+    let names = query.capture_names().iter();
+    names.map(|name| face_for_capture(name)).collect()
 }
 
 static HIGHLIGHTS: [OnceLock<Result<Highlights, String>>; Language::ALL.len()] =
@@ -168,12 +187,27 @@ pub(crate) fn highlights(language: Language) -> Result<&'static Highlights, &'st
         .get_or_init(|| {
             let query = Query::new(&language.grammar(), &language.highlight_query())
                 .map_err(|e| format!("{language}: {e}"))?;
-            let faces = query
-                .capture_names()
-                .iter()
-                .map(|name| face_for_capture(name))
-                .collect();
-            Ok(Highlights { query, faces })
+            let faces = capture_faces(&query);
+            let inline = match language.inline() {
+                Some(inline) => {
+                    let failed = |e| format!("{language}, inline: {e}");
+                    let nodes = Query::new(&language.grammar(), inline.nodes).map_err(failed)?;
+                    let query = Query::new(&inline.grammar, &inline.query).map_err(failed)?;
+                    Some(Inline {
+                        grammar: inline.grammar,
+                        nodes,
+                        gaps: inline.gaps,
+                        faces: capture_faces(&query),
+                        query,
+                    })
+                }
+                None => None,
+            };
+            Ok(Highlights {
+                query,
+                faces,
+                inline,
+            })
         })
         .as_ref()
         .map_err(String::as_str)
@@ -211,10 +245,11 @@ pub const LONG_LINE: usize = 4096;
 /// characters; a longer line is not queried and has no spans. So a call costs the bytes of
 /// short lines and the captures over them, whatever the file.
 pub(crate) fn highlight_lines(
-    highlights: &Highlights,
+    highlights: &'static Highlights,
     tree: &Tree,
     rope: &Rope,
     lines: Range<usize>,
+    reading: &Reading<'_>,
 ) -> Vec<Vec<Span>> {
     let mut out = vec![Vec::new(); lines.len()];
     let last = rope.len_lines();
@@ -228,7 +263,7 @@ pub(crate) fn highlight_lines(
     for line in clamped.clone() {
         if long(line) {
             if run_start < line {
-                let spans = highlight_lines_in(highlights, tree, rope, run_start..line);
+                let spans = highlight_lines_in(highlights, tree, rope, run_start..line, reading);
                 for (i, s) in spans.into_iter().enumerate() {
                     out[run_start - lines.start + i] = s;
                 }
@@ -237,7 +272,7 @@ pub(crate) fn highlight_lines(
         }
     }
     if run_start < clamped.end {
-        let spans = highlight_lines_in(highlights, tree, rope, run_start..clamped.end);
+        let spans = highlight_lines_in(highlights, tree, rope, run_start..clamped.end, reading);
         for (i, s) in spans.into_iter().enumerate() {
             out[run_start - lines.start + i] = s;
         }
@@ -245,12 +280,50 @@ pub(crate) fn highlight_lines(
     out
 }
 
+/// A face over bytes `start..end`, [`PLAIN`] for the default one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Mark {
+    pub start: usize,
+    pub end: usize,
+    pub face: u8,
+}
+
+/// The captures of `query` over `tree` that reach into `range`, in the order they are
+/// painted: outer nodes first and inner ones over them; for one node, later patterns over
+/// earlier.
+pub(crate) fn captures_in<I: AsRef<[u8]>>(
+    query: &Query,
+    faces: &[Option<Face>],
+    tree: &Tree,
+    text: impl TextProvider<I>,
+    range: Range<usize>,
+) -> Vec<Mark> {
+    let mut found: Vec<(usize, Mark)> = Vec::new();
+    let mut cursor = QueryCursor::new();
+    cursor.set_byte_range(range.clone());
+    let mut captures = cursor.captures(query, tree.root_node(), text);
+    while let Some((m, index)) = captures.next() {
+        let capture = m.captures[*index];
+        let (start, end) = (capture.node.start_byte(), capture.node.end_byte());
+        if start.max(range.start) < end.min(range.end) {
+            let face = faces[capture.index as usize].map_or(PLAIN, |f| f as u8);
+            found.push((m.pattern_index, Mark { start, end, face }));
+        }
+    }
+    found.sort_by(|(p, x), (q, y)| {
+        let place = x.start.cmp(&y.start).then(y.end.cmp(&x.end));
+        place.then(p.cmp(q))
+    });
+    found.into_iter().map(|(_, mark)| mark).collect()
+}
+
 /// The spans of `lines`, every one of them queried.
 fn highlight_lines_in(
-    highlights: &Highlights,
+    highlights: &'static Highlights,
     tree: &Tree,
     rope: &Rope,
     lines: Range<usize>,
+    reading: &Reading<'_>,
 ) -> Vec<Vec<Span>> {
     let mut out = vec![Vec::new(); lines.len()];
     let last = rope.len_lines();
@@ -260,33 +333,27 @@ fn highlight_lines_in(
     }
     let start = rope.line_to_byte(lines.start);
     let end = rope.line_to_byte(lines.end);
+    // One face per byte of the range.
+    let mut faces = vec![PLAIN; end - start];
     let len = rope.len_bytes();
     let text = |node: Node<'_>| {
         let range = node.byte_range();
         let (a, b) = (range.start.min(len), range.end.min(len));
         rope.byte_slice(a..b.max(a)).chunks().map(str::as_bytes)
     };
-    // (start, end, pattern, face) of every capture that reaches into the range.
-    let mut painted: Vec<(usize, usize, usize, u8)> = Vec::new();
-    let mut cursor = QueryCursor::new();
-    cursor.set_byte_range(start..end);
-    let mut captures = cursor.captures(&highlights.query, tree.root_node(), text);
-    while let Some((m, index)) = captures.next() {
-        let capture = m.captures[*index];
-        let range = capture.node.byte_range();
-        let (a, b) = (range.start.max(start), range.end.min(end));
-        if a < b {
-            let code = highlights.faces[capture.index as usize].map_or(PLAIN, |f| f as u8);
-            painted.push((range.start, range.end, m.pattern_index, code));
-        }
+    for mark in captures_in(&highlights.query, &highlights.faces, tree, text, start..end) {
+        let (a, b) = (mark.start.max(start), mark.end.min(end));
+        faces[a - start..b - start].fill(mark.face);
     }
-    // Outer nodes first and inner ones over them; for one node, later patterns over earlier.
-    painted.sort_by(|x, y| x.0.cmp(&y.0).then(y.1.cmp(&x.1)).then(x.2.cmp(&y.2)));
-    // One face per byte of the range.
-    let mut faces = vec![PLAIN; end - start];
-    for (a, b, _, code) in painted {
-        let (a, b) = (a.max(start), b.min(end));
-        faces[a - start..b - start].fill(code);
+    // See spec/engine/syntax#R59.
+    if let Some(inline) = &highlights.inline {
+        let mut cursor = QueryCursor::new();
+        cursor.set_byte_range(start..end);
+        let mut found = cursor.captures(&inline.nodes, tree.root_node(), text);
+        while let Some((m, index)) = found.next() {
+            let node = m.captures[*index].node;
+            reading.paint(inline, node, rope, start, &mut faces);
+        }
     }
     for (row, spans) in out.iter_mut().take(lines.len()).enumerate() {
         let line = lines.start + row;

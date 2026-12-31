@@ -25,7 +25,7 @@ use crate::gpu::{FrameParts, Gpu, PresentMode, RenderError, WindowSurface};
 use crate::modeline::ModeLinePart;
 use crate::popup::PopupRects;
 use crate::termgrid::{AtlasInfo, ScaledGrids, TerminalPane};
-use crate::view::{FrameStats, Hit, ModeLine, PromptRects, Rect, Theme, View, WorkspaceMark};
+use crate::view::{FrameStats, Hit, ModeLine, PromptRects, Rect, Theme, View};
 use crate::windows::{PageSurface, WindowFrame};
 use crate::Frame;
 
@@ -352,22 +352,10 @@ impl Renderer {
         self.view.page_surfaces()
     }
 
-    /// The row of workspaces at the end of the echo line, as the last frame drew it: empty
-    /// unless it is shown, for a moment after the workspaces changed.
-    pub fn workspace_marks(&self) -> Vec<WorkspaceMark> {
-        self.view.workspace_marks()
-    }
-
     /// The part of a mode line under (`x`, `y`) of the last frame: the window, the part,
     /// and the part's element of [`Renderer::chrome`].
     pub fn mode_line_part_at(&self, x: f32, y: f32) -> Option<(WindowId, ModeLinePart, NodeId)> {
         self.view.mode_line_part_at(x, y)
-    }
-
-    /// The mark of the row of workspaces under (`x`, `y`) of the last frame: the
-    /// workspace's number in the row, counting from 1, and the mark's element.
-    pub fn workspace_mark_at(&self, x: f32, y: f32) -> Option<(usize, NodeId)> {
-        self.view.workspace_mark_at(x, y)
     }
 
     /// Where the last frame drew the parts of `window`'s mode line, one rectangle per
@@ -389,6 +377,12 @@ impl Renderer {
     pub fn scroll_window(&mut self, window: WindowId, lines: i64) {
         // The page is in one frame's view; the others drop the request at their next build.
         self.each_view(|v| v.scroll_window(window, lines));
+    }
+
+    /// Whether the live cursor is drawn in the frames that follow: `false` in a dark spell
+    /// of the blinking cursor. A hollow cursor is drawn either way (R90).
+    pub fn set_cursor_lit(&mut self, lit: bool) {
+        self.each_view(|v| v.set_cursor_lit(lit));
     }
 
     /// It is `now` for the frames that follow: the time glides are sampled at (EN-0006).
@@ -427,6 +421,17 @@ impl Renderer {
     /// Put `window`'s view at rest on `line`: the editor's window starts there.
     pub fn snap_scroll(&mut self, window: WindowId, line: usize) {
         self.each_view(|v| v.snap_scroll(window, line));
+    }
+
+    /// Follow a line motion at the edge immediately so a held key keeps its cursor in view.
+    pub(crate) fn follow_line_motion(&mut self, window: WindowId, line: usize) {
+        self.each_view(|view| {
+            if let Some(scroll) = view.window_scroll_mut(window) {
+                if scroll.line() != line {
+                    scroll.snap(line);
+                }
+            }
+        });
     }
 
     /// Where `window`'s view of lines was in the last frame, in pixels from the start of
@@ -954,18 +959,6 @@ mod tests {
             .as_ref()
     }
 
-    /// The echo area of the last frame without the row of workspaces at its end: where
-    /// messages and pending keys go.
-    fn echo_before_the_row(renderer: &Renderer) -> Rect {
-        let echo = renderer.echo_rect().expect("echo area");
-        let row = renderer.workspace_marks();
-        let end = row.first().map_or(echo.x + echo.width, |mark| mark.rect.x);
-        Rect {
-            width: end - echo.x,
-            ..echo
-        }
-    }
-
     /// Run `test` with the shared renderer in its default state, or report it as skipped when
     /// there is no GPU. A panic in `test` is this test's panic.
     fn with_renderer(name: &str, test: impl FnOnce(&mut Renderer) + Send + 'static) {
@@ -1115,7 +1108,7 @@ mod tests {
             let echo = renderer.echo_rect().expect("echo area");
             assert_eq!(echo.y + echo.height, 120);
             // Nothing is in it but the row of workspaces at its end.
-            let free = echo_before_the_row(renderer);
+            let free = echo_of(renderer);
             assert!(free.width > 250, "{free:?}");
             assert_eq!(count_other(&quiet, free, background), 0);
 
@@ -1197,8 +1190,8 @@ mod tests {
                 let mut editor = evil_editor_with("text");
                 let normal = draw(renderer, &editor, 480, 120);
                 let line = renderer.mode_line().expect("mode line").rect;
-                // The row of workspaces is at the end of the echo line; the rest is free.
-                let echo = echo_before_the_row(renderer);
+                // The echo line is free.
+                let echo = echo_of(renderer);
                 assert_eq!(count_other(&normal, echo, theme.echo_background), 0);
                 assert_eq!(line.y + line.height, echo.y);
 
@@ -1231,66 +1224,34 @@ mod tests {
     }
 
     #[test]
-    fn mode_line_is_a_band_with_text_and_the_workspace_row_comes_when_they_change() {
-        with_renderer(
-            "mode_line_is_a_band_with_text_and_the_workspace_row_comes_when_they_change",
-            |renderer| {
-                let theme = Theme::default();
-                let band = theme.mode_line_background();
-                let mut editor = editor_with("text");
-                let frame = draw(renderer, &editor, 480, 160);
-                let mode_line = renderer.mode_line().expect("mode line").clone();
-                let line = mode_line.rect;
-                assert_eq!((line.x, line.width), (0, 480));
-                // Mostly the band's colour, with ink on it, and no cursor colour.
-                let band_pixels = count_in(&frame, line, band);
-                assert!(
-                    band_pixels > area(line) * 3 / 4,
-                    "{band_pixels} of {}",
-                    area(line)
-                );
-                let ink = count_in(&frame, line, theme.echo_foreground);
-                assert!(ink > 20, "{ink} inked pixels");
-                assert_eq!(count_in(&frame, line, theme.cursor), 0);
-                // The mode line names the workspace, so the echo line has no row of them.
-                assert!(renderer.workspace_marks().is_empty());
-                // The band is not the text area's or the echo area's colour.
-                assert_eq!(count_in(&frame, line, theme.background), 0);
-                let above = Rect {
-                    y: line.y - 1,
-                    height: 1,
-                    ..line
-                };
-                assert_eq!(count_other(&frame, above, theme.background), 0);
-
-                // A second workspace to the right: for a moment the row is there, two marks,
-                // the second one marked: its number on the cursor's colour. From there the
-                // first is the plain one on the left.
-                keys(&mut editor, "s-L");
-                type_text(&mut editor, "more");
-                let there = draw(renderer, &editor, 480, 160);
-                let marks = renderer.workspace_marks();
-                assert_eq!(marks.len(), 2);
-                assert_eq!(count_in(&there, marks[0].rect, theme.cursor), 0);
-                assert!(count_in(&there, marks[0].rect, theme.echo_background) > 0);
-                let marked = count_in(&there, marks[1].rect, theme.cursor);
-                assert!(marked > area(marks[1].rect) / 2);
-                assert!(marked < area(marks[1].rect), "the number is written on it");
-                keys(&mut editor, "s-h");
-                let back = draw(renderer, &editor, 480, 160);
-                let marks = renderer.workspace_marks();
-                assert_eq!(count_in(&back, marks[1].rect, theme.cursor), 0);
-                assert!(count_in(&back, marks[0].rect, theme.cursor) > area(marks[0].rect) / 2);
-                // Only the echo line differs from the first frame, which had no row: same
-                // buffer, same point, so the same text and the same mode line.
-                assert_ne!(
-                    rows_of(&back, echo_of(renderer)),
-                    rows_of(&frame, echo_of(renderer))
-                );
-                let above_echo = ((line.y + line.height) * 480) as usize;
-                assert_eq!(back.pixels[..above_echo], frame.pixels[..above_echo]);
-            },
-        );
+    fn mode_line_is_a_band_with_text() {
+        with_renderer("mode_line_is_a_band_with_text", |renderer| {
+            let theme = Theme::default();
+            let band = theme.mode_line_background();
+            let editor = editor_with("text");
+            let frame = draw(renderer, &editor, 480, 160);
+            let mode_line = renderer.mode_line().expect("mode line").clone();
+            let line = mode_line.rect;
+            assert_eq!((line.x, line.width), (0, 480));
+            // Mostly the band's colour, with ink on it, and no cursor colour.
+            let band_pixels = count_in(&frame, line, band);
+            assert!(
+                band_pixels > area(line) * 3 / 4,
+                "{band_pixels} of {}",
+                area(line)
+            );
+            let ink = count_in(&frame, line, theme.echo_foreground);
+            assert!(ink > 20, "{ink} inked pixels");
+            assert_eq!(count_in(&frame, line, theme.cursor), 0);
+            // The band is not the text area's or the echo area's colour.
+            assert_eq!(count_in(&frame, line, theme.background), 0);
+            let above = Rect {
+                y: line.y - 1,
+                height: 1,
+                ..line
+            };
+            assert_eq!(count_other(&frame, above, theme.background), 0);
+        });
     }
 
     fn echo_of(renderer: &Renderer) -> Rect {

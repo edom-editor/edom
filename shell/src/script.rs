@@ -45,6 +45,19 @@
 //!                         permission, so no test uses it)
 //! frame <file.bmp>        write what the engine itself draws of the focused frame
 //!                         (everything but web views)
+//! film <dir> [fps]        from now on write a frame of the focused frame to DIR fps times
+//!                         a second (30 unless given) as the app shows it: the engine's
+//!                         frame with each web view's picture pasted over its box, a PNG
+//!                         file for each frame that differs from the one before, and at
+//!                         the end `frames.ffconcat` with how long each was shown
+//!                         (spec/shell/film.md; no screen capture: the window may be
+//!                         invisible)
+//! film stop               end the film and wait for its files (a run's end ends it too)
+//! pace <min> <max>        from now on `key` and `type` feed one chord at a time, waiting
+//!                         from min to max ms after each, as someone typing does
+//! pace off                feed them all at once again (the default)
+//! caption <text>          show the text in the echo area, as `message` does
+//! size <width> <height>   make the focused frame's window this many points wide and high
 //! dump <file>             write the mirror of the page shown as an outline
 //! record <dir>            from now on write every message of a page's script to a file
 //! eval <javascript>       evaluate in the page shown (in the injected script's world)
@@ -170,6 +183,15 @@ pub enum Step {
     Snapshot(PathBuf),
     Screenshot(PathBuf),
     Frame(PathBuf),
+    /// Start a film in the directory at this many frames a second.
+    Film(PathBuf, u32),
+    FilmStop,
+    /// Feed chords one at a time, waiting from the first to the second after each; `None`:
+    /// all at once.
+    Pace(Option<(Duration, Duration)>),
+    Caption(String),
+    /// Resize the focused frame's window, in points.
+    Size(u32, u32),
     Dump(PathBuf),
     Record(PathBuf),
     Eval(String),
@@ -331,6 +353,48 @@ pub fn parse(source: &str) -> Result<Vec<Step>, String> {
                 "snapshot" => Step::Snapshot(PathBuf::from(rest)),
                 "screenshot" => Step::Screenshot(PathBuf::from(rest)),
                 "frame" => Step::Frame(PathBuf::from(rest)),
+                "film" => match rest.split_whitespace().collect::<Vec<_>>()[..] {
+                    ["stop"] => Step::FilmStop,
+                    [dir] => Step::Film(PathBuf::from(dir), crate::film::DEFAULT_FPS),
+                    [dir, fps] => {
+                        let fps = number(fps)?;
+                        if fps == 0 || fps > u64::from(crate::film::MAX_FPS) {
+                            return Err(format!(
+                                "film: {fps} frames a second is not 1 to {}",
+                                crate::film::MAX_FPS
+                            ));
+                        }
+                        Step::Film(PathBuf::from(dir), fps as u32)
+                    }
+                    _ => return Err("film <dir> [fps] or film stop".to_owned()),
+                },
+                "pace" => match rest.split_whitespace().collect::<Vec<_>>()[..] {
+                    ["off"] => Step::Pace(None),
+                    [min, max] => {
+                        let (min, max) = (number(min)?, number(max)?);
+                        if min > max || max > 10_000 {
+                            return Err("pace: min <= max <= 10000 ms".to_owned());
+                        }
+                        Step::Pace(Some((
+                            Duration::from_millis(min),
+                            Duration::from_millis(max),
+                        )))
+                    }
+                    _ => return Err("pace <min-ms> <max-ms> or pace off".to_owned()),
+                },
+                "caption" => Step::Caption(rest.to_owned()),
+                "size" => match rest.split_whitespace().collect::<Vec<_>>()[..] {
+                    [width, height] => {
+                        let (width, height) = (number(width)?, number(height)?);
+                        if !(200..=8192).contains(&width) || !(150..=8192).contains(&height) {
+                            return Err(
+                                "size: 200 to 8192 points wide, 150 to 8192 high".to_owned()
+                            );
+                        }
+                        Step::Size(width as u32, height as u32)
+                    }
+                    _ => return Err("size <width> <height>".to_owned()),
+                },
                 "dump" => Step::Dump(PathBuf::from(rest)),
                 "record" => Step::Record(PathBuf::from(rest)),
                 "eval" => Step::Eval(rest.to_owned()),
@@ -400,6 +464,48 @@ mod tests {
         assert!(matches!(&steps[3], Step::Key(chords) if chords.len() == 3));
         assert!(matches!(&steps[4], Step::Key(chords) if chords.len() == 11));
         assert!(matches!(&steps[7], Step::Latency { count: 50, .. }));
+    }
+
+    // spec: shell/film#R1, shell/film#R7, shell/film#R8
+    #[test]
+    fn the_filming_steps_parse() {
+        let steps = parse(
+            "size 1280 800\n\
+             film /tmp/f\n\
+             film /tmp/g 24\n\
+             pace 60 120\n\
+             caption Editing with evil\n\
+             pace off\n\
+             film stop\n",
+        )
+        .unwrap();
+        assert_eq!(
+            steps,
+            vec![
+                Step::Size(1280, 800),
+                Step::Film(PathBuf::from("/tmp/f"), crate::film::DEFAULT_FPS),
+                Step::Film(PathBuf::from("/tmp/g"), 24),
+                Step::Pace(Some((
+                    Duration::from_millis(60),
+                    Duration::from_millis(120)
+                ))),
+                Step::Caption("Editing with evil".to_owned()),
+                Step::Pace(None),
+                Step::FilmStop,
+            ]
+        );
+        for bad in [
+            "film",
+            "film /tmp/f 0",
+            "film /tmp/f 500",
+            "film /tmp/f 30 extra",
+            "pace 120 60",
+            "pace fast",
+            "size 10 10",
+            "size 1280",
+        ] {
+            assert!(parse(bad).is_err(), "{bad} is refused");
+        }
     }
 
     #[test]

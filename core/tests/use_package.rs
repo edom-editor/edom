@@ -485,6 +485,160 @@ fn a_lazy_package_loads_on_its_first_command_and_runs_it() {
     );
 }
 
+/// The package's `define-derived-mode` of a major mode its declaration names in `#:modes`:
+/// what the runtime does once it loads the package.
+fn runtime_defines_major_mode(ed: &mut Editor, name: &str, mode: &str) {
+    ed.define_lisp_major_mode(
+        mode,
+        Some("prog-mode"),
+        "A toy major mode.",
+        "Foo",
+        None,
+        SourceLoc {
+            file: format!("{name}.rkt"),
+            line: 1,
+        },
+        Some(name.to_owned()),
+        false,
+    )
+    .unwrap_or_else(|e| panic!("{mode}: {}", e.message));
+}
+
+/// A package declared lazily with the major mode `foo-mode` in `#:modes`, fetched and
+/// trusted, not loaded; `auto-mode-alist` gives `.foo` and `.rs` files that mode.
+fn lazy_major_mode_package(tag: &str) -> (PathBuf, Editor) {
+    let dir = temp(tag);
+    let (src, _) = source_repo(&dir);
+    let store = dir.join("store");
+    let mut ed = editor(&store);
+    ed.use_package(Declaration {
+        modes: vec!["foo-mode".into()],
+        ..decl("foo", &src)
+    })
+    .unwrap();
+    let pair = |regexp: &str| {
+        Value::List(vec![
+            Value::Str(regexp.into()),
+            Value::Str("foo-mode".into()),
+        ])
+    };
+    ed.set_setting(
+        "auto-mode-alist",
+        Value::List(vec![pair("\\.foo\\'"), pair("\\.rs\\'")]),
+    )
+    .unwrap();
+    ed.use_packages_init_loaded();
+    settle(&mut ed);
+    answer(&mut ed, "yes");
+    assert!(ed.take_package_loads().is_empty());
+    assert!(ed.is_lazy_stub("foo-mode"));
+    (dir, ed)
+}
+
+/// A lazy package's major mode is a stub until it loads; its own `define-derived-mode`
+/// replaces the stub, as a minor mode's `define-mode` does.
+// spec: input/settings-hooks-modes#R40, packages-system/packages#R37
+#[test]
+fn a_lazy_packages_major_mode_replaces_its_stub() {
+    let (_dir, mut ed) = lazy_major_mode_package("major-stub");
+    let outcome = ed.run_command("foo-mode", None);
+    assert!(matches!(outcome, KeyOutcome::Ran { .. }), "{outcome:?}");
+    let loads = ed.take_package_loads();
+    assert_eq!(loads.len(), 1, "{loads:?}");
+    runtime_defines_major_mode(&mut ed, "foo", "foo-mode");
+    ed.package_loaded("foo", Ok(()));
+    assert!(!ed.is_lazy_stub("foo-mode"));
+    let calls = ed.take_lazy_calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    let buffer = ed.current_buffer();
+    for call in calls {
+        ed.run_lazy_call(call);
+    }
+    assert_eq!(ed.major_mode(buffer), Some("foo-mode"));
+    // A name that is a command, not a stub, is still refused.
+    let here = SourceLoc {
+        file: "foo.rkt".into(),
+        line: 1,
+    };
+    ed.define_lisp_command(
+        CommandSpec {
+            name: "foo-other-mode".into(),
+            effect: Effect::Local,
+            doc: String::new(),
+            source: here.clone(),
+        },
+        "foo".into(),
+    );
+    let refused = ed.define_lisp_major_mode(
+        "foo-other-mode",
+        None,
+        "",
+        "",
+        None,
+        here,
+        Some("foo".into()),
+        false,
+    );
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|e| e.message == "foo-other-mode is a command already"),
+        "{refused:?}"
+    );
+}
+
+/// Opening a file whose `auto-mode-alist` entry names a lazy package's major mode loads the
+/// package and then turns the file's buffer to the mode (Emacs's autoload); meanwhile the
+/// buffer has the mode edom gives the file's name. A buffer killed before the package
+/// loads is not turned to it, nor is another in its place.
+// spec: engine/syntax#R34, engine/syntax#R58, packages-system/packages#R69
+#[test]
+fn a_file_of_a_lazy_major_mode_loads_its_package_and_gets_the_mode() {
+    let (dir, mut ed) = lazy_major_mode_package("major-auto");
+    let file = dir.join("a.foo");
+    std::fs::write(&file, "x\n").unwrap();
+    let rust = dir.join("main.rs");
+    std::fs::write(&rust, "fn main() {}\n").unwrap();
+    let gone = dir.join("gone.foo");
+    std::fs::write(&gone, "x\n").unwrap();
+
+    let buffer = ed.visit_file(&file).unwrap();
+    let loads = ed.take_package_loads();
+    assert_eq!(loads.len(), 1, "{loads:?}");
+    assert_eq!(loads[0].name, "foo");
+    assert!(ed
+        .message()
+        .unwrap_or_default()
+        .contains("Loading package foo for foo-mode"));
+    // edom's own mode for the name until then: none for `.foo`, Rust's for `.rs`.
+    assert_eq!(ed.major_mode(buffer), None);
+    let rust_buffer = ed.visit_file(&rust).unwrap();
+    assert_eq!(ed.major_mode(rust_buffer), Some("rust-mode"));
+    let gone_buffer = ed.visit_file(&gone).unwrap();
+    ed.remove_buffer(gone_buffer).unwrap();
+    // Nothing is loaded twice.
+    assert!(ed.take_package_loads().is_empty());
+
+    runtime_defines_major_mode(&mut ed, "foo", "foo-mode");
+    ed.package_loaded("foo", Ok(()));
+    let calls = ed.take_lazy_calls();
+    let buffers: Vec<_> = calls.iter().map(|c| c.buffer).collect();
+    assert_eq!(buffers, vec![Some(buffer), Some(rust_buffer)]);
+    let here = ed.current_buffer();
+    for call in calls {
+        ed.run_lazy_call(call);
+    }
+    assert_eq!(ed.major_mode(buffer), Some("foo-mode"));
+    assert_eq!(ed.major_mode(rust_buffer), Some("foo-mode"));
+    assert_eq!(ed.current_buffer(), here);
+    // Loaded, the mode is an ordinary one: a file gets it at once.
+    let again = dir.join("b.foo");
+    std::fs::write(&again, "x\n").unwrap();
+    let again = ed.visit_file(&again).unwrap();
+    assert_eq!(ed.major_mode(again), Some("foo-mode"));
+    assert!(ed.take_package_loads().is_empty());
+}
+
 /// A stub the init no longer declares goes, and its name stays reserved: a key the owner's
 /// init still binds to it never runs what a guarded package defines next under that name
 /// (commands R99, D-C4).

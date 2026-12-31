@@ -79,11 +79,11 @@ pub const TERMINAL_SCROLLBACK_LINES: usize = edom_terminal::DEFAULT_SCROLLBACK_L
 /// such as Claude Code.
 const PROMPT_MARKERS: [&str; 2] = ["> ", "❯ "];
 
-/// The programs whose ESC leaves insert state even on the alternate screen, unless set
-/// otherwise ([`Editor::set_terminal_escape_programs`]): programs that read their own
-/// line and take the keyboard for themselves, and whose own ESC (interrupt) is reached
-/// with ESC from normal state (TERM-0022).
-pub const TERMINAL_ESCAPE_PROGRAMS: [&str; 2] = ["claude", "opencode"];
+/// The setting naming the programs whose ESC leaves insert state even on the alternate
+/// screen: programs that read their own line and take the keyboard for themselves, and
+/// whose own ESC (interrupt) is reached with ESC from normal state (TERM-0022). Empty
+/// unless set: which programs these are is the user's configuration (TERM-0053).
+pub const TERMINAL_ESCAPE_PROGRAMS: &str = "terminal-escape-programs";
 
 /// Where ESC goes in insert state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -156,7 +156,7 @@ struct TermBuf {
     /// scrolled the view back to, through the scrollback. A key for the program ends it.
     peek: Option<usize>,
     /// Since when its program has been waiting for the owner: it rang the bell while a
-    /// program that reads its own line (`claude`, `opencode`: the escape programs) was in
+    /// program that reads its own line (one of the escape programs) was in
     /// the foreground, or asked for a desktop notification (OSC 9, OSC 777). Until a key
     /// goes to it.
     waiting: Option<Instant>,
@@ -178,8 +178,6 @@ pub(crate) struct Terminals {
     shell: Option<String>,
     pass_key: Arc<str>,
     colors: Colors,
-    /// Programs whose ESC leaves insert state on the alternate screen too.
-    escape_programs: Vec<String>,
     /// Whether a terminal's buffer goes when its program exits by itself.
     kill_on_exit: bool,
     /// The serial the next terminal gets (`EDOM_TERMINAL`).
@@ -206,7 +204,6 @@ impl Default for Terminals {
             shell: None,
             pass_key: Arc::from(TERMINAL_PASS_KEY),
             colors: default_terminal_colors(),
-            escape_programs: TERMINAL_ESCAPE_PROGRAMS.map(str::to_owned).to_vec(),
             kill_on_exit: true,
             next_serial: 1,
             ended: Vec::new(),
@@ -272,7 +269,13 @@ fn terminal_editor_env(
     let zsh = std::path::Path::new(shell)
         .file_name()
         .is_some_and(|name| name == "zsh");
-    if let Some(shim) = editor.zsh_shim.as_ref().filter(|_| zsh) {
+    // The shim is written again if it has gone (macOS clears old files under `$TMPDIR`);
+    // one that cannot be leaves zsh to the user's files without it.
+    let shim = editor
+        .zsh_shim
+        .as_ref()
+        .filter(|shim| zsh && crate::edit_server::write_zsh_shim(shim).is_ok());
+    if let Some(shim) = shim {
         if let Some(user) = std::env::var_os("ZDOTDIR") {
             command = command.env("EDOM_USER_ZDOTDIR", user.to_string_lossy().into_owned());
         }
@@ -581,6 +584,9 @@ pub struct TerminalView {
     pub selected: Vec<(u16, u16, u16)>,
 }
 
+/// At most this many characters of a program's title in its terminal's buffer name, and a `…`.
+pub(crate) const TERMINAL_NAME_TITLE_CHARS: usize = 32;
+
 impl Editor {
     /// The last command the shell of terminal `buffer` reported finishing (OSC 133 `D`):
     /// its command line if the shell sent one, and its exit code if it sent one. `None`
@@ -816,18 +822,30 @@ impl Editor {
     }
 
     /// The programs whose ESC in insert state leaves insert state even while they are on
-    /// the alternate screen ([`TERMINAL_ESCAPE_PROGRAMS`] unless set), by the name of the
-    /// program in the terminal's foreground. A nix wrapper's `.NAME-wrapped` or
-    /// `.NAME-unwrapped` counts as NAME (Claude Code from nixpkgs runs as `.claude-unwrapped`).
+    /// the alternate screen (the setting [`TERMINAL_ESCAPE_PROGRAMS`], empty unless set),
+    /// by the name of the program in the terminal's foreground. A nix wrapper's
+    /// `.NAME-wrapped` or `.NAME-unwrapped` counts as NAME (Claude Code from nixpkgs runs
+    /// as `.claude-unwrapped`).
     pub fn set_terminal_escape_programs<S: Into<String>>(
         &mut self,
         programs: impl IntoIterator<Item = S>,
     ) {
-        self.terminals.escape_programs = programs.into_iter().map(Into::into).collect();
+        let names = programs.into_iter().map(|p| Value::Str(p.into())).collect();
+        self.set_setting(TERMINAL_ESCAPE_PROGRAMS, Value::List(names))
+            .expect("terminal-escape-programs is a core setting");
     }
 
-    pub fn terminal_escape_programs(&self) -> &[String] {
-        &self.terminals.escape_programs
+    pub fn terminal_escape_programs(&self) -> Vec<String> {
+        match self.setting_value(TERMINAL_ESCAPE_PROGRAMS) {
+            Some(Value::List(items)) => items
+                .into_iter()
+                .filter_map(|v| match v {
+                    Value::Str(s) => Some(s),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Whether a terminal's buffer is removed when its program exits by itself (`C-d`,
@@ -856,7 +874,7 @@ impl Editor {
     /// [`Editor::set_terminal_escape_programs`].
     pub fn terminal_escape_program_runs(&self, buffer: BufferId) -> bool {
         let names = self.terminal_foreground(buffer);
-        self.terminals.escape_programs.iter().any(|program| {
+        self.terminal_escape_programs().iter().any(|program| {
             names.iter().any(|name| {
                 name == program
                     || name.strip_prefix('.').is_some_and(|rest| {
@@ -1332,8 +1350,8 @@ impl Editor {
     }
 
     /// Whether the program of terminal `buffer` is waiting for the owner, and since when:
-    /// it rang the bell while `claude` or `opencode` (the escape programs,
-    /// [`Editor::set_terminal_escape_programs`]) was in the foreground, or asked for a
+    /// it rang the bell while one of the escape programs
+    /// ([`Editor::set_terminal_escape_programs`]) was in the foreground, or asked for a
     /// desktop notification (OSC 9, OSC 777). It stops when a key goes to the terminal.
     pub fn terminal_waiting(&self, buffer: BufferId) -> Option<Instant> {
         self.terminals.map.get(&buffer)?.waiting
@@ -1393,6 +1411,37 @@ impl Editor {
         let modes = term.session.modes();
         let takes_mouse = !modes.encode_wheel(true, 0, 0, (0, 0)).is_empty();
         modes.alternate_screen && (takes_mouse || modes.alternate_scroll)
+    }
+
+    /// Walk the mirrored rows first. On the alternate screen, further rows may exist
+    /// only inside the program, which exposes them through its wheel protocol.
+    fn terminal_move_line(
+        &mut self,
+        inv: &crate::command::Invocation,
+        down: bool,
+    ) -> Result<(), WireError> {
+        use crate::evil::{commands, motion::Motion};
+        let buffer = inv.buffer;
+        require_terminal(self, buffer)?;
+        let motion = if down { Motion::Down } else { Motion::Up };
+        let count = commands::count_of(inv);
+        let leaf = self.buf(buffer)?;
+        let line = leaf.line_of(leaf.point());
+        let available = if down {
+            leaf.len_lines() - 1 - line
+        } else {
+            line
+        };
+        let beyond = count.unwrap_or(1).saturating_sub(available);
+        if beyond == 0 || !self.terminal_wheel_to_program(buffer) || self.main_buffer() != buffer {
+            return commands::run_motion(self, buffer, motion, count);
+        }
+        if available > 0 {
+            commands::run_motion(self, buffer, motion, Some(available))?;
+        }
+        let lines = i64::try_from(beyond).unwrap_or(i64::MAX);
+        self.request_scroll(if down { lines } else { -lines });
+        Ok(())
     }
 
     /// The mouse wheel or the trackpad turned by `lines` (positive: towards the end) over
@@ -1822,7 +1871,16 @@ impl Editor {
         let wanted = if title.is_empty() {
             term.base.clone()
         } else {
-            format!("{base}: {title}*")
+            // The name says which terminal; the whole title is the switcher's (R38). An
+            // agent's title is a sentence, too long for a mode line. A terminal edom named
+            // (`*terminal*`, a project's `*terminal edom*`, a host's) is named by its title
+            // alone: `*terminal: ` before every agent's title says nothing. One the owner
+            // named keeps that name before the title.
+            let short = crate::unicode::shown_name(&title, TERMINAL_NAME_TITLE_CHARS);
+            match base.starts_with("*terminal") && !base.contains(": ") {
+                true => short,
+                false => format!("{base}: {short}*"),
+            }
         };
         let name = self.terminal_unique_name(&wanted, Some(buffer));
         if self.buffer_name(buffer) != Some(name.as_str()) {
@@ -2367,6 +2425,15 @@ impl Editor {
             .collect()
     }
 
+    /// What terminal `buffer` was started as (`*terminal*`, a project's, a name the owner
+    /// gave it): its name before a program's title, and what a session saves.
+    pub(crate) fn terminal_base(&self, buffer: BufferId) -> Option<&str> {
+        self.terminals
+            .map
+            .get(&buffer)
+            .map(|term| term.base.as_str())
+    }
+
     /// The terminal started as `base` in the current workspace, if it runs.
     pub(crate) fn terminal_named(&self, base: &str) -> Option<BufferId> {
         self.terminals_here().into_iter().find(|id| {
@@ -2531,6 +2598,21 @@ pub(crate) fn install(ed: &mut Editor) {
     // vterm's name of the keymap (decision 0125).
     ed.alias_layer("vterm-mode-map", TERMINAL_LAYER);
 
+    ed.define_core_setting(
+        crate::settings::spec(
+            TERMINAL_ESCAPE_PROGRAMS,
+            crate::package::SettingKind::ListOf(&crate::package::SettingKind::Str),
+            Value::List(Vec::new()),
+            "The programs whose ESC in a terminal's insert state leaves insert state even \
+             while they are full-screen, by the name of the program in the foreground (a nix \
+             wrapper's .NAME-unwrapped counts as NAME): programs that read their own line, \
+             such as Claude Code, Codex and OpenCode, whose own ESC is then ESC in normal \
+             state. A bell from one of them marks the terminal as waiting for you. \
+             (setopt terminal-escape-programs '(\"claude\" \"codex\"))",
+        ),
+        None,
+    );
+
     ed.define_command(
         Command::new(
             TERMINAL_PASS_KEY,
@@ -2560,7 +2642,7 @@ pub(crate) fn install(ed: &mut Editor) {
             External,
             "ESC in a terminal: while a full-screen program runs on the alternate screen (vim, \
              less) it goes to the program; otherwise, and always for the programs of \
-             set-terminal-escape-programs (Claude Code, OpenCode), it leaves insert state for \
+             terminal-escape-programs (such as Claude Code), it leaves insert state for \
              the scrollback, where ESC goes to such a program. C-c C-r sends it to the program \
              always; C-c C-e sends one; C-c C-n always leaves.",
             here!(),
@@ -2600,8 +2682,8 @@ pub(crate) fn install(ed: &mut Editor) {
             "terminal-normal-escape",
             External,
             "ESC in a terminal's normal state: with a count, cancel it as evil's ESC does; \
-             otherwise, while a full-screen program or one of set-terminal-escape-programs \
-             (Claude Code, OpenCode) runs, send ESC to it, so that ESC ESC from insert state \
+             otherwise, while a full-screen program or one of terminal-escape-programs \
+             (such as Claude Code) runs, send ESC to it, so that ESC ESC from insert state \
              interrupts Claude Code. At a shell prompt nothing is sent: zsh would take the ESC \
              as Meta for the next key.",
             here!(),
@@ -2842,6 +2924,22 @@ pub(crate) fn install(ed: &mut Editor) {
                 .map_err(|error| terminal_error(error.to_string()))
         }),
     );
+    for (name, key, down) in [
+        ("terminal-next-line", "j", true),
+        ("terminal-previous-line", "k", false),
+    ] {
+        ed.define_command(
+            Command::new(
+                name,
+                External,
+                "Move a line in the terminal buffer. Past the edge of a fullscreen program, \
+                 scroll its content as with the mouse wheel.",
+                here!(),
+            )
+            .keys(&[(TERMINAL_NORMAL_LAYER, key)])
+            .run(move |ed, inv| ed.terminal_move_line(inv, down)),
+        );
+    }
     ed.define_command(
         Command::new(
             "terminal-previous-prompt",

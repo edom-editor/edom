@@ -1,0 +1,17 @@
+# Help: what does this key do, and where is it defined? The command, its effect class and
+# its source: here a command of the owner's own configuration (commands.rkt, SPC c e k).
+size {width} {height}
+sleep 4000
+film {frames} {fps}
+sleep 800
+pace 90 160
+key SPC
+sleep 1000
+key h
+sleep 1100
+key k
+sleep 700
+key SPC c e k
+sleep 4000
+film stop
+quit

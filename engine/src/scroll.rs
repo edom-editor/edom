@@ -77,7 +77,6 @@ impl Scroll {
     }
 
     /// The first line at the target (where the core's first line is).
-    #[cfg(test)]
     pub fn line(&self) -> usize {
         self.line
     }

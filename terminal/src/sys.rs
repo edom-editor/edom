@@ -479,6 +479,8 @@ pub struct Terminal {
     rows: NonNull<RowIteratorImpl>,
     /// From `Box::into_raw`; also the terminal's userdata. Freed in `Drop`.
     effects: NonNull<Effects>,
+    /// Whether the program chose the cursor's shape (R177).
+    shapes: crate::shape_request::ShapeRequests,
 }
 
 // SAFETY: a terminal, its render state and its iterator are heap objects of the library
@@ -624,6 +626,7 @@ impl Terminal {
             render,
             rows: iterator,
             effects: NonNull::from(Box::leak(Box::<Effects>::default())),
+            shapes: crate::shape_request::ShapeRequests::default(),
         };
         // SAFETY: a live handle. For `ghostty_terminal_set`, pointer-typed options
         // (userdata, callbacks) are "passed directly" as the value (terminal.h). The
@@ -673,6 +676,7 @@ impl Terminal {
     /// by the library. Replies and prompt marks the bytes cause are kept for
     /// [`Terminal::take_replies`] and [`Terminal::take_prompt_events`].
     pub fn feed(&mut self, bytes: &[u8]) {
+        self.shapes.scan(bytes);
         // SAFETY: a live handle and a slice's pointer and length. The callbacks run
         // inside this call and write to `*self.effects`; no reference to it exists here
         // (`effects` is only ever dereferenced in the `take_` methods, which cannot run
@@ -1711,6 +1715,7 @@ impl Terminal {
                 ptr::from_mut(&mut style).cast(),
             );
             let cursor = &mut frame.cursor;
+            cursor.style_asked = self.shapes.asked();
             cursor.style = match style {
                 0 => crate::CursorStyle::Bar,
                 2 => crate::CursorStyle::Underline,

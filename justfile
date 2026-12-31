@@ -84,12 +84,16 @@ pin-elisp:
 # Dock icon, and each shell is watched to stay so (WV-0058). Fixtures load from 127.0.0.1.
 # Not part of `check`.
 test-web:
-    cargo test -p edom-shell --test all -- --ignored --test-threads=1 --skip real_key --skip measurements web:: instance::
+    cargo test -p edom-shell --test all -- --ignored --test-threads=1 --skip real_key --skip real_fullscreen --skip measurements web:: instance::
 
 # The one web test that posts real key presses. It shows the window and takes the keyboard
 # for about a second.
 test-web-keys:
     cargo test -p edom-shell --test all -- --ignored --test-threads=1 web::real_key
+
+# The one web test that fills the screen with a page, and comes back: about ten seconds.
+test-web-fullscreen:
+    cargo test -p edom-shell --test all -- --ignored --test-threads=1 web::real_fullscreen
 
 # Key latency while pages load and what the mirror costs, printed (release build).
 measure-web:
@@ -204,7 +208,7 @@ check-app:
 
 # The windowed web tests against the signed bundle's binary, hardened runtime and all (P-19).
 test-web-app: app
-    EDOM_WEB_SHELL="${CARGO_TARGET_DIR:-target}/edom.app/Contents/MacOS/edom-shell" cargo test -p edom-shell --test all -- --ignored --test-threads=1 --skip real_key --skip measurements web::
+    EDOM_WEB_SHELL="${CARGO_TARGET_DIR:-target}/edom.app/Contents/MacOS/edom-shell" cargo test -p edom-shell --test all -- --ignored --test-threads=1 --skip real_key --skip real_fullscreen --skip measurements web::
 
 # Build target/edom.app, target/Plain.app and target/Bare.app, all stamped and signed the
 # same way, to compare the trackpad in each on one page (WV-0022). Pass a URL with
@@ -239,6 +243,37 @@ bench-all: build-lisp
 # window four times with Lisp and four without, without taking the keyboard.
 measure-startup: build-lisp
     cargo test --release -p edom-shell --test all -- --ignored --nocapture --test-threads=1 startup::
+
+# Film the demo (decision 0204, spec/shell/film.md): the distribution's app runs each
+# script of demo/shots/ with its window invisible and films itself, and the shots are joined
+# into target/demo/demo.mp4 and demo.gif. Nothing of yours is shown: each shot has a
+# temporary HOME with a copy of your keys.rkt, ui.rkt and commands.rkt
+# (`--config DIR`, default ~/.edom) and a clone of edom's public history.
+# ffmpeg from PATH or `nix run nixpkgs#ffmpeg`. Arguments go to scripts/demo.py
+# (`just demo --shots 2,5 --keep-frames`).
+demo *args: build-lisp
+    #!/usr/bin/env bash
+    set -euo pipefail
+    root="{{justfile_directory()}}"
+    # Built as `app-dist` builds (its target directory, shared with it): no directory of
+    # this machine in the binary, so help's source locations name none (`~/...`, `./...`).
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}/dist"
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~ --remap-path-prefix=$root=."
+    export CARGO_PROFILE_RELEASE_DEBUG=0
+    export CARGO_PROFILE_RELEASE_STRIP=debuginfo
+    if [ ! -e "{{dist}}" ] && [ "{{dist}}" = "$root/distribution" ]; then
+        scripts/dist.sh "{{dist}}" fetch
+    fi
+    if [ -f "{{dist}}/Cargo.toml" ]; then
+        scripts/dist.sh "{{dist}}" cargo build --release --bin edom
+        binary="$CARGO_TARGET_DIR/release/edom"
+    else
+        echo "demo: no distribution at {{dist}}: the core alone (no magit, no marginalia)" >&2
+        cargo build --release -p edom-shell
+        binary="$CARGO_TARGET_DIR/release/edom-shell"
+    fi
+    cargo build --release -p edom-webview --example invisible
+    python3 scripts/demo.py --binary "$binary" --watch "$CARGO_TARGET_DIR/release/examples/invisible" {{args}}
 
 # Drive the engine with no window and write a frame per key into DIR as BMP files.
 frames dir *args:

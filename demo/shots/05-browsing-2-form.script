@@ -1,0 +1,33 @@
+# Browsing: a page's text field edited in an edom buffer: g i focuses it, C-g opens it in a buffer, evil edits it, C-c C-c writes it back into the page.
+size {width} {height}
+sleep 4000
+command browse-url {pages}/feedback.html
+wait 20000 title Feedback
+wait 20000 loaded
+command web-zoom-in
+sleep 1500
+film {frames} {fps}
+sleep 1000
+pace 90 160
+key g i
+wait 5000 state insert
+sleep 500
+key C-g
+wait 10000 title *edit
+sleep 1500
+type /quick
+key RET
+sleep 600
+type ciw
+type responsive
+key ESC
+sleep 800
+key G o
+type Fields are edited with evil too.
+key ESC
+sleep 1200
+key C-c C-c
+wait 10000 message Wrote the field back
+sleep 3500
+film stop
+quit

@@ -1185,6 +1185,54 @@ impl Editor {
         self.use_packages.stubs.remove(command);
     }
 
+    /// Whether `mode` is the stub of a mode (`#:mode`, `#:modes`) that `auto-mode-alist`
+    /// may give a file: its package is declared, on, and neither loaded nor failed.
+    pub(crate) fn auto_mode_stub(&self, mode: &str) -> bool {
+        if !self.commands.contains_key(mode) || !self.is_lazy_stub(mode) {
+            return false;
+        }
+        let Some(name) = self.use_packages.stubs.get(mode) else {
+            return false;
+        };
+        self.packages.enabled(name)
+            && self
+                .use_packages
+                .declared
+                .get(name)
+                .is_some_and(|d| !d.decl.disabled && matches!(d.load, Load::No | Load::Loading))
+    }
+
+    /// `auto-mode-alist` gave the buffer `buffer` the stub `mode`: load its package, as
+    /// running the stub would, and turn the buffer to the mode once it has loaded (Emacs's
+    /// autoload of a mode function). The call waits for the package with the buffer, for
+    /// nobody that typed it, as a `#:hook` pair's does.
+    pub(crate) fn use_package_auto_mode(
+        &mut self,
+        buffer: BufferId,
+        mode: &str,
+    ) -> Result<(), WireError> {
+        let Some(name) = self.use_packages.stubs.get(mode).cloned() else {
+            return Ok(());
+        };
+        let call = LazyCall {
+            command: mode.to_owned(),
+            args: Vec::new(),
+            prefix_arg: None,
+            buffer: Some(buffer),
+            serial: None,
+            principal: crate::principal::Principal::Core("use-package"),
+            chain: Vec::new(),
+        };
+        if let Some(d) = self.use_packages.declared.get_mut(&name) {
+            d.calls
+                .retain(|c| c.command != call.command || c.buffer != call.buffer);
+            if d.calls.len() < 16 {
+                d.calls.push(call);
+            }
+        }
+        self.want_package(&name, mode)
+    }
+
     /// Whether `name` is a package `use-package` fetches or reads (not one of edom's): code
     /// the owner trusted by its content, not code they wrote.
     pub(crate) fn use_package_is_declared(&self, name: &str) -> bool {
@@ -2648,6 +2696,10 @@ impl Editor {
         self.keymap_arrived(name, true);
         let now = self.use_packages.commands_seen;
         for call in calls {
+            // Its buffer was killed while the package loaded: it would run in another.
+            if call.buffer.is_some_and(|b| self.buf(b).is_err()) {
+                continue;
+            }
             if self.is_lazy_stub(&call.command) {
                 self.set_message(format!(
                     "package {name} has loaded but does not define {}: check its #:commands",

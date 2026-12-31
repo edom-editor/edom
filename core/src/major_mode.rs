@@ -237,6 +237,11 @@ fn language_mode(language: Language) -> (&'static str, &'static str, &'static st
         Language::Html => ("html-ts-mode", "html-mode", "HTML"),
         Language::Css => ("css-ts-mode", "css-mode", "CSS"),
         Language::Lua => ("lua-ts-mode", "prog-mode", "Lua"),
+        // The name of lamd-mode.el's tree-sitter mode; the edom-lamd package's `lamd-mode`
+        // derives from it (SYN-0010).
+        Language::Lamd => ("lamd-ts-mode", "prog-mode", "LambekD"),
+        // AnTT's (SYN-0012); the edom-antt package's `antt-mode` derives from it.
+        Language::Antt => ("antt-ts-mode", "prog-mode", "AnTT"),
     }
 }
 
@@ -344,12 +349,14 @@ impl Editor {
             }
         }
         let redefining = self.major_modes.defs.contains_key(name);
-        if !redefining && self.command(name).is_some() {
+        if !redefining && self.command(name).is_some() && !self.is_lazy_stub(name) {
             return Err(WireError::new(
                 BAD_INPUT,
                 format!("{name} is a command already"),
             ));
         }
+        // A use-package stub for it gives way, as a minor mode's does (decision 0065).
+        self.lazy_stub_replaced(name);
         if let Some(layer) = mode.layer {
             if !self.has_layer(layer) {
                 self.define_layer(layer, crate::keymap::BUFFER_PRECEDENCE);
@@ -580,8 +587,10 @@ impl Editor {
     /// `auto-mode-alist` that matches the file's name and names a mode, else the built-in
     /// mode of the language the name says. As Emacs's `set-auto-mode`, a backup or version
     /// suffix (`~`, `.~3~`) is taken off the name first, and the entries are tried again
-    /// ignoring case when none matched with it (`auto-mode-case-fold`). Returns the mode
-    /// given, if one was.
+    /// ignoring case when none matched with it (`auto-mode-case-fold`). An entry that names
+    /// the stub of a package not loaded yet (use-package's `#:mode`) loads the package and
+    /// turns the buffer to the mode once it has, as Emacs's autoload; meanwhile the buffer
+    /// has the built-in mode its name says, if any. Returns the mode given now, if one was.
     pub fn set_auto_mode(
         &mut self,
         buffer: BufferId,
@@ -593,13 +602,18 @@ impl Editor {
         let listed = [false, true].into_iter().find_map(|fold| {
             entries.iter().find_map(|(regexp, mode)| {
                 let matches = auto_mode_regexp(regexp, fold).is_some_and(|re| re.is_match(name));
-                matches.then_some(mode).filter(|m| self.mode_usable(m))
+                matches
+                    .then_some(mode)
+                    .filter(|m| self.mode_usable(m) || self.auto_mode_stub(m))
             })
         });
-        let mode = match listed {
-            Some(mode) => self.major_modes.defs.get(mode.as_str()).map(|m| m.name),
-            None => builtin_mode_for_path(Path::new(name)),
-        }?;
+        let defined = listed.and_then(|m| self.major_modes.defs.get(m.as_str()).map(|d| d.name));
+        if let (Some(stub), None) = (listed, defined) {
+            if let Err(e) = self.use_package_auto_mode(buffer, stub) {
+                self.set_message(e.message);
+            }
+        }
+        let mode = defined.or_else(|| builtin_mode_for_path(Path::new(name)))?;
         self.set_major_mode_for(buffer, mode, Some(path)).ok()?;
         Some(mode)
     }
@@ -1197,6 +1211,8 @@ mod tests {
             ("index.html", "html-ts-mode"),
             ("site.css", "css-ts-mode"),
             ("init.lua", "lua-ts-mode"),
+            ("Section2.lamd", "lamd-ts-mode"),
+            ("Base.antt", "antt-ts-mode"),
             ("build.zig", "zig-mode"),
             ("Main.hs", "haskell-mode"),
             ("main.rs", "rust-mode"),

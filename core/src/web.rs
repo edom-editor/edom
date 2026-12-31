@@ -263,6 +263,14 @@ pub enum WebCommand {
         pressed: bool,
         repeat: bool,
     },
+    /// Open `url` (`http:` or `https:`) in another application, the browser whose bundle
+    /// identifier is `application`: only ever the owner's
+    /// `web-browse-with-external-browser` (spec/web/browser-security.md#R103). The host
+    /// says with [`Editor::set_message`] when it could not.
+    OpenExternally {
+        url: String,
+        application: String,
+    },
     /// The answer to a question a page asked ([`Editor::web_question`]); `None` refuses.
     Answer {
         request: u64,
@@ -1853,6 +1861,10 @@ impl Editor {
                 let name = crate::unicode::shown_name(&shown_url(shown.as_str()), PAGE_NAME_MAX);
                 self.web_rename(buffer, &name);
             }
+            WebPhase::Finished if is_apple_sign_in(&shown) => self.set_message(
+                "Touch ID for Apple sign-in works only in Safari: & opens the page you came \
+                 from there",
+            ),
             WebPhase::Finished => self.set_message(format!(
                 "Loaded {}",
                 crate::unicode::shown_name(&shown_url(shown.as_str()), PAGE_NAME_MAX)
@@ -3387,7 +3399,74 @@ pub fn shown_url(url: &str) -> String {
 /// The setting that gives private pages Lockdown Mode (spec/web/browser-security.md Q10).
 pub const WEB_PRIVATE_LOCKDOWN: &str = "web-private-lockdown";
 
+/// The setting that lets a page fill the screen (spec/web/browser-security.md#R102).
+pub const WEB_FULLSCREEN: &str = "web-fullscreen";
+
+/// The setting that names the browser `web-browse-with-external-browser` opens pages in,
+/// by its bundle identifier (spec/web/browser-security.md#R103).
+pub const WEB_EXTERNAL_BROWSER: &str = "web-external-browser";
+const DEFAULT_EXTERNAL_BROWSER: &str = "com.apple.Safari";
+
+/// `web-external-browser` is a bundle identifier: letters, digits, `-` and `.`.
+fn check_external_browser(ed: &mut Editor, _: Option<BufferId>) -> Result<(), WireError> {
+    let id = ed.web_external_browser();
+    let fits = (1..=255).contains(&id.len()) && id.contains('.');
+    if fits
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
+    {
+        return Ok(());
+    }
+    Err(web_error(format!(
+        "{} is not an application's bundle identifier, such as com.apple.Safari",
+        crate::unicode::shown_name(&id, 80)
+    )))
+}
+
+/// Whether `url` is Apple's page that asks who signs in with Apple. macOS shows its own
+/// Touch ID sheet instead of this page only to a browser with an entitlement Apple gives
+/// (WV-0076), so in edom the page asks for the password.
+fn is_apple_sign_in(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("appleid.apple.com")
+        && url.path().starts_with("/auth/authorize")
+}
+
 impl Editor {
+    /// Whether the views' pages may fill the screen ([`WEB_FULLSCREEN`], on unless the
+    /// owner turns it off).
+    pub fn web_fullscreen(&self) -> bool {
+        !matches!(self.setting_value(WEB_FULLSCREEN), Some(Value::Bool(false)))
+    }
+
+    fn web_external_browser(&self) -> String {
+        match self.setting_value(WEB_EXTERNAL_BROWSER) {
+            Some(Value::Str(id)) => id.trim().to_owned(),
+            _ => DEFAULT_EXTERNAL_BROWSER.to_owned(),
+        }
+    }
+
+    /// The URL `web-browse-with-external-browser` opens for `buffer`: its page's, or on
+    /// Apple's sign-in the page that sent it there, since a sign-in is finished in the
+    /// browser that began it (spec/web/browser-security.md#R103).
+    fn web_external_url(&self, buffer: BufferId) -> Option<Url> {
+        let shown = self.page_shown_url(buffer)?;
+        if !is_apple_sign_in(&shown) {
+            return Some(shown);
+        }
+        let page = self.page(buffer)?;
+        let before = page.history.get(..page.at).unwrap_or_default();
+        let opener = self.browser.web.pages.get(&buffer).and_then(|w| w.opener);
+        before
+            .iter()
+            .rev()
+            .find(|url| matches!(url.scheme(), "http" | "https") && !is_apple_sign_in(url))
+            .cloned()
+            .or_else(|| self.page_shown_url(opener?))
+            .or(Some(shown))
+    }
+
     /// Say which WebKit the host's views run (its bundle version), for `web-page-info`
     /// (spec/web/browser-security.md#R39): the system's, updated with macOS and Safari.
     pub fn set_web_engine_version(&mut self, version: Option<String>) {
@@ -3527,6 +3606,28 @@ pub(crate) fn install(ed: &mut Editor) {
              APIs. Applies to the views made after it is set.",
         ),
         None,
+    );
+    // See spec/web/browser-security#R102.
+    ed.define_core_setting(
+        crate::settings::spec(
+            WEB_FULLSCREEN,
+            crate::package::SettingKind::Bool,
+            Value::Bool(true),
+            "Whether a page may fill the screen after a click or a key press in it (a video's \
+             full screen button). ESC leaves. Applies to the views made after it is set.",
+        ),
+        None,
+    );
+    // See spec/web/browser-security#R103.
+    ed.define_core_setting(
+        crate::settings::spec(
+            WEB_EXTERNAL_BROWSER,
+            crate::package::SettingKind::Str,
+            Value::Str(DEFAULT_EXTERNAL_BROWSER.to_owned()),
+            "The browser web-browse-with-external-browser opens pages in, by its bundle \
+             identifier: com.apple.Safari, org.mozilla.firefox, com.google.Chrome.",
+        ),
+        Some(check_external_browser),
     );
     download::install(ed);
     extensions::install(ed);
@@ -4315,6 +4416,32 @@ pub(crate) fn install(ed: &mut Editor) {
             } else {
                 ed.set_message(format!("Copied {shown} (the address carries a user name)"));
             }
+            Ok(())
+        }),
+    );
+    ed.define_command(
+        Command::new(
+            "web-browse-with-external-browser",
+            External,
+            "Open the web page in another browser, Safari unless web-external-browser names \
+             one: for what macOS lets only that browser do, such as signing in with Touch ID \
+             or a passkey. On Apple's sign-in page, open the page that led to it.",
+            here!(),
+        )
+        .keys(&[(WEB_NORMAL_LAYER, "&"), (WEB_EMACS_LAYER, "C-c &")])
+        .run(|ed, inv| {
+            require_web(ed, inv.buffer)?;
+            let url = ed
+                .web_external_url(inv.buffer)
+                .filter(|url| matches!(url.scheme(), "http" | "https"))
+                .ok_or_else(|| web_error("Only http and https pages open in another browser"))?;
+            let application = ed.web_external_browser();
+            let shown = shown_url(url.as_str());
+            ed.web_command(WebCommand::OpenExternally {
+                url: url.to_string(),
+                application: application.clone(),
+            });
+            ed.set_message(format!("Opening {shown} in {application}"));
             Ok(())
         }),
     );

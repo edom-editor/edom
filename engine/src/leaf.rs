@@ -212,6 +212,9 @@ pub(crate) struct LeafContext<'a> {
     /// scene gets a clip layer only around what it draws inside them (a wavy underline, a
     /// cursor's glow), not one per row cut by the box's edge (EN-0022).
     pub vello_clips: Vec<KurboRect>,
+    /// Whether a block or bar cursor is drawn: `false` in a dark spell of the blinking
+    /// cursor, when its place is still reported (R90).
+    pub cursor_lit: bool,
 }
 
 /// Clip what follows to `rect`: with a clip layer in vello's scene, or, when the text goes
@@ -1477,6 +1480,11 @@ fn draw_cursor(
     };
     let block = kurbo(x, top, x + width, top + m.line_h);
     let cursor = cx.colors.cursor;
+    if !cx.cursor_lit && shape != CursorShape::Hollow {
+        // A dark spell: nothing is drawn, and the cursor is where it was for input
+        // methods and accessibility.
+        return pixel_rect(cx.frame, x, top, width, m.line_h);
+    }
     match shape {
         CursorShape::Bar => fill_over_text(cx, scene, &block, cursor),
         CursorShape::Block => {

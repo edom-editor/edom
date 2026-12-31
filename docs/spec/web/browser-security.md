@@ -51,6 +51,10 @@ The rules below also name the ones they change (`web-page-info`, the bar,
 | Item | Kind | Contract |
 |---|---|---|
 | `web-pdf-open` | command, external; `g P` (`web/normal`), `C-c C-d` (`web/emacs`) | R22 |
+| `web-browse-with-external-browser` | command, external, the owner's; `&` (`web/normal`), `C-c &` (`web/emacs`) | R103 |
+| `web-external-browser` | setting, string, `com.apple.Safari`, anyone | R103 |
+| `web-fullscreen` | setting, bool, `t`, anyone | R102 |
+| `WebCommand::OpenExternally { url, application }` | core to host | R103 |
 | `web-private-lockdown` | setting, bool, `t`, anyone | R39 | `core/tests/web_security.rs::page_info_says_the_webkit_version` |
 | R40 |
 | `WebCommand::OpenPdf { buffer, url }` | core to host | R22 |
@@ -72,8 +76,8 @@ The rules below also name the ones they change (`web-page-info`, the bar,
   MUST have, and `WebViews::settings` MUST report: fraudulent website warnings on,
   `javaScriptCanOpenWindowsAutomatically` off, `isInspectable` off unless
   `--web-inspectable` (WV-0031); `upgradeKnownHostsToHTTPS` on (WebKit's default);
-  element fullscreen off (`isElementFullscreenEnabled`, WebKit's default for an
-  application), so that no page can cover the line of death; and Lockdown Mode as the
+  element fullscreen (`isElementFullscreenEnabled`) as `web-fullscreen` says (R102); and
+  Lockdown Mode as the
   system has it (`WKWebpagePreferences.isLockdownModeEnabled` never set by edom).
 - **R2.** edom MUST NOT weaken WebKit's part: no `allowFileAccessFromFileURLs` or
   `allowUniversalAccessFromFileURLs`, no URL scheme handler (`setURLSchemeHandler`), no
@@ -175,7 +179,8 @@ The rules below also name the ones they change (`web-page-info`, the bar,
   extension's popup draws may cover any window's mode line, the echo area or the
   minibuffer. Every question edom asks (permissions, uploads, certificates, extensions,
   grants, secrets) is asked only there. A page can draw a fake prompt above the mode line;
-  it cannot draw one below it.
+  it cannot draw one below it. The one exception is a page that fills the screen, which
+  edom says over it (R102).
 - **R17.** A page's question (`alert`, `confirm`, `prompt`, permissions, uploads) is
   asked only while its page is the buffer of the selected window. Asked from a page that
   is shown but not in the selected window, it waits (bounded by
@@ -332,7 +337,8 @@ The rules below also name the ones they change (`web-page-info`, the bar,
 - **R31.** No page opens another application: `mailto:`, `tel:`, `facetime:`, an App
   Store link, an application's own scheme, and every scheme but those of
   `spec/web/browser#R11` are refused with the message there; nothing is passed to
-  `NSWorkspace` or Launch Services from a page.
+  `NSWorkspace` or Launch Services from a page. The owner opens a page elsewhere with
+  R103's command.
 - **R32.** The pasteboard. A page reads the pasteboard only through WebKit's own paste
   menu, which only the owner's pointer chooses (edom implements no delegate that grants
   it). What a page writes there (in a gesture, R7) is taken on the kill ring as text from
@@ -354,7 +360,7 @@ The rules below also name the ones they change (`web-page-info`, the bar,
   motion asked (`spec/web/browser#R106`); screen capture (`getDisplayMedia`) nothing,
   which MUST be checked by a windowed test; persistent storage as WebKit decides; Web
   Authentication (passkeys) nothing (the bundle has no web-browser public-key-credential
-  entitlement). Only the owner's typed key answers a question (`spec/web/browser#R152`).
+  entitlement, WV-0076; R103 is the way round); the full screen as R102 says. Only the owner's typed key answers a question (`spec/web/browser#R152`).
 
 ### Web extensions
 
@@ -828,6 +834,29 @@ Eighth pass (2026-11-24):
   redirect to another host's `http:` and a window a page opens (R75: there is no one's
   own load to make instead), and `http:` on an explicit port or a public address, which
   are not upgraded (the bar says `not secure`).
+- **R102.** *A page that fills the screen.* While `web-fullscreen` is on (the default), a
+  page MAY fill the screen with an element of its own (`requestFullscreen`), which WebKit
+  allows only with activation (R7); off, no view made after it is set can.
+  - It covers the line of death (R16), so while it does, edom MUST say so where the page
+    cannot reach: a label of edom's own over the web view, in WebKit's full screen window,
+    `<host> fills the screen. ESC leaves.` for 4 s, the host in ASCII (R10) and, past 80
+    characters, its end.
+  - The keys go to the page meanwhile, but for `ESC`, which WebKit takes to leave.
+  - A question of the page (R17) MUST bring it back into the window first, since it is
+    asked there. So MUST its buffer no longer being shown, or its view being removed.
+  - The host MUST NOT size, move or hide the web view from when WebKit starts to take it
+    out of the window until it has put it back.
+- **R103.** *A page opened in another browser.* `web-browse-with-external-browser` opens
+  the page's URL (R13's) in the application whose bundle identifier `web-external-browser`
+  holds (letters, digits, `-` and `.`, with a `.`; anything else is refused when set).
+  - Only `http:` and `https:` URLs, checked in the core and again by the host. Only the
+    owner runs it (`effect-denied` to every principal, as `spec/web/browser#R206`), and
+    no page, link, redirect or message leads to it.
+  - On `https://appleid.apple.com/auth/authorize`, Apple's sign-in, it opens the last page
+    of the view's history before it, else the page that opened the window: a sign-in is
+    finished in the browser that began it. When Apple's page has loaded, the echo area says
+    `Touch ID for Apple sign-in works only in Safari: & opens the page you came from
+    there`.
 
 ## 5. State and persistence
 
@@ -1070,6 +1099,8 @@ before its fix and failed there first, with the message quoted:
 | R94 | `core/tests/web_security.rs::a_private_fetch_stays_private_after_its_page_is_gone` (seen failing first: `The PDF https://clinic.example/r.pdf could not be downloaded` in `*Messages*`) |
 | R95 | `shell/src/panics.rs::tests::a_panics_record_keeps_no_text_of_a_title_it_quoted` (seen failing first: the record kept `my bank password is hunter2` after the title's own backquote) |
 | R101 | `core/tests/web_bar.rs::a_link_to_http_is_loaded_over_https_first_and_asks_before_http`, `a_typed_http_url_asks_before_plain_http_and_the_yes_lasts_the_run` (seen failing first: no question); `core/tests/web_security.rs::the_fallback_refusal_and_copied_show_no_user_name` (the question names the host alone), `a_link_opened_in_a_buffer_of_its_own_is_the_pages_window` (the owner's link); Lisp cannot answer it: `a_typed_http_url_asks_before_plain_http_and_the_yes_lasts_the_run`; a page's or a package's answer unchecked |
+| R102 | `core/tests/web_security.rs::pages_may_fill_the_screen_unless_the_owner_says_not`, `shell/tests/web.rs::third_party_cookies_and_storage_are_what_webkit_allows` (the preference, read back), `shell/tests/web.rs::real_fullscreen_page_fills_the_screen_and_comes_back` (shows a window: `just test-web-fullscreen`); the label itself is looked at by a person |
+| R103 | `core/tests/web_security.rs::the_owner_opens_a_page_in_another_browser`, `core/tests/web_security.rs::an_apple_sign_in_is_begun_again_in_the_other_browser` |
 | R100 | `shell/tests/web.rs::a_link_opened_in_a_buffer_of_its_own_is_the_pages_navigation` (windowed, invisible, a local server reporting the request; seen failing first: `site none cookies [lax=1; strict=1] referer none` for both the Command-click and `F`); `core/tests/web_security.rs::a_link_opened_in_a_buffer_of_its_own_is_the_pages_window` (seen failing first: `Open { url: "https://bank.example/transfer?to=me" }`; the `https:` first and its failure, R93's count and the window's `y` with it); `core/tests/web.rs::capital_f_opens_a_link_in_a_new_buffer_and_the_page_stays`, `::command_click_opens_a_link_in_a_new_buffer`, `core/tests/web_security.rs::a_public_pages_link_opened_in_a_new_buffer_asks_before_the_network` (changed with the fix) |
 
 The windowed Command-click is the view's own `mouseDown:` and `mouseUp:` with Command held,

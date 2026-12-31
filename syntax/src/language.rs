@@ -32,12 +32,17 @@ pub enum Language {
     Html,
     Css,
     Lua,
+    /// LambekD's surface syntax (`.lamd`), the owner's own (SYN-0010).
+    Lamd,
+    /// AnTT (`.antt`), Anthropic's proof assistant, by its own grammar (SYN-0012).
+    Antt,
 }
 
 impl Language {
     /// Every language: the owner's, in the order of his use (docs/notes/porting.md, row 8),
-    /// then those a newcomer from Neovim or Zed most likely writes (SYN-0006).
-    pub const ALL: [Language; 24] = [
+    /// then those a newcomer from Neovim or Zed most likely writes (SYN-0006), then LambekD
+    /// (SYN-0010) and AnTT (SYN-0012).
+    pub const ALL: [Language; 26] = [
         Language::Rust,
         Language::Nix,
         Language::Agda,
@@ -62,6 +67,8 @@ impl Language {
         Language::Html,
         Language::Css,
         Language::Lua,
+        Language::Lamd,
+        Language::Antt,
     ];
 
     /// The language's name, as the Lisp and the mode line name it.
@@ -91,6 +98,8 @@ impl Language {
             Language::Html => "html",
             Language::Css => "css",
             Language::Lua => "lua",
+            Language::Lamd => "lamd",
+            Language::Antt => "antt",
         }
     }
 
@@ -146,6 +155,8 @@ impl Language {
             "html" | "htm" => Language::Html,
             "css" => Language::Css,
             "lua" => Language::Lua,
+            "lamd" => Language::Lamd,
+            "antt" => Language::Antt,
             _ => return None,
         })
     }
@@ -177,6 +188,8 @@ impl Language {
             Language::Html => tree_sitter_html::LANGUAGE.into(),
             Language::Css => tree_sitter_css::LANGUAGE.into(),
             Language::Lua => tree_sitter_lua::LANGUAGE.into(),
+            Language::Lamd => tree_sitter_lamd::LANGUAGE.into(),
+            Language::Antt => tree_sitter_antt::LANGUAGE.into(),
         }
     }
 
@@ -195,7 +208,12 @@ impl Language {
             Language::Typst => include_str!("../queries/typst.scm"),
             Language::Latex => include_str!("../queries/latex.scm"),
             Language::Elisp => tree_sitter_elisp::HIGHLIGHTS_QUERY,
-            Language::Markdown => tree_sitter_md::HIGHLIGHT_QUERY_BLOCK,
+            Language::Markdown => {
+                return joined(&[
+                    tree_sitter_md::HIGHLIGHT_QUERY_BLOCK,
+                    include_str!("../queries/markdown.scm"),
+                ])
+            }
             Language::Racket => tree_sitter_racket::HIGHLIGHTS_QUERY,
             Language::Scheme => tree_sitter_scheme::HIGHLIGHTS_QUERY,
             Language::Toml => tree_sitter_toml_ng::HIGHLIGHTS_QUERY,
@@ -238,8 +256,41 @@ impl Language {
             Language::Html => tree_sitter_html::HIGHLIGHTS_QUERY,
             Language::Css => tree_sitter_css::HIGHLIGHTS_QUERY,
             Language::Lua => tree_sitter_lua::HIGHLIGHTS_QUERY,
+            Language::Lamd => tree_sitter_lamd::HIGHLIGHTS_QUERY,
+            Language::Antt => tree_sitter_antt::HIGHLIGHTS_QUERY,
         })
     }
+
+    /// The language's second grammar, for the text inside some nodes of its tree: Markdown's
+    /// blocks and the text in them are two grammars. `None` for every other language.
+    // See spec/engine/syntax#R59.
+    pub(crate) fn inline(self) -> Option<InlineGrammar> {
+        match self {
+            Language::Markdown => Some(InlineGrammar {
+                grammar: tree_sitter_md::INLINE_LANGUAGE.into(),
+                nodes: "[(inline) (pipe_table_cell)] @inline",
+                gaps: "block_continuation",
+                query: [
+                    tree_sitter_md::HIGHLIGHT_QUERY_INLINE,
+                    include_str!("../queries/markdown-inline.scm"),
+                ]
+                .join("\n"),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// A grammar for the text inside some nodes of a language's tree ([`Language::inline`]).
+pub(crate) struct InlineGrammar {
+    pub grammar: tree_sitter::Language,
+    /// A query of the language's own grammar: the nodes whose text is this grammar's.
+    pub nodes: &'static str,
+    /// The kind of those nodes' children that are not part of the text: what starts the
+    /// next line inside a quote or a list item.
+    pub gaps: &'static str,
+    /// The highlight query.
+    pub query: String,
 }
 
 impl std::fmt::Display for Language {
@@ -293,6 +344,8 @@ mod tests {
         assert_eq!(of("index.html"), Some(Language::Html));
         assert_eq!(of("site.css"), Some(Language::Css));
         assert_eq!(of("init.lua"), Some(Language::Lua));
+        assert_eq!(of("lamd/Chars/Section2.lamd"), Some(Language::Lamd));
+        assert_eq!(of("src/Cubical/Base.antt"), Some(Language::Antt));
         assert_eq!(of("LICENSE"), None);
         assert_eq!(of("photo.png"), None);
     }

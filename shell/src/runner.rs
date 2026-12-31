@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use petra::edom_core::{Authority, FrameId, NodeId, Tree, Value};
 use petra::{Engine, EvilState, KeyChord, KeySeq};
 
+use crate::film::Film;
 use crate::script::{Condition, Step};
 use crate::stats::Summary;
 use crate::web::{Note, WebHost};
@@ -30,6 +31,8 @@ pub enum Ask {
     Lift(KeyChord),
     /// The system inserts this text into the focused window's view (`insert`).
     Insert(String),
+    /// Make the focused frame's window this many points wide and high (`size`).
+    Resize(u32, u32),
 }
 
 /// A `latency` step under way.
@@ -67,6 +70,15 @@ pub struct ScriptRun {
     os_frames: Vec<(FrameId, u64)>,
     /// The steps stand for the owner ([`ScriptRun::answering`]).
     answers: bool,
+    /// The film being taken (`film`).
+    film: Option<Film>,
+    /// How long `key` and `type` wait after each chord (`pace`), if they feed one at a time.
+    pace: Option<(Duration, Duration)>,
+    /// Of the paced `key` step under way: how many of its chords were fed, and when the
+    /// next is due.
+    paced: (usize, Instant),
+    /// The state of the pauses' pseudo-random sequence: the same script waits the same.
+    pause_seed: u64,
 }
 
 fn say(text: &str) {
@@ -98,6 +110,10 @@ impl ScriptRun {
             finished: false,
             os_frames: Vec::new(),
             answers: false,
+            film: None,
+            pace: None,
+            paced: (0, Instant::now()),
+            pause_seed: 0x2545_f491_4f6c_dd1d,
         }
     }
 
@@ -124,12 +140,53 @@ impl ScriptRun {
         say(&format!("FAIL {message}"));
         self.failure = Some(message);
         self.finished = true;
+        // What was filmed up to the failure is kept, with its manifest (R9).
+        self.end_film();
+    }
+
+    /// End the film under way, if there is one, and say what it wrote.
+    fn end_film(&mut self) -> Option<String> {
+        let film = self.film.take()?;
+        let dir = film.dir().to_owned();
+        match film.finish() {
+            Ok(summary) => {
+                say(&format!(
+                    "ok   film {}: {} frames, {} written, {} dropped, {} ms",
+                    dir.display(),
+                    summary.frames,
+                    summary.written,
+                    summary.dropped,
+                    summary.length.as_millis()
+                ));
+                None
+            }
+            Err(error) => Some(format!("film {}: {error}", dir.display())),
+        }
+    }
+
+    /// How long a paced key waits after its chord: from the pace's least to its most, by a
+    /// fixed pseudo-random sequence (xorshift), so a script films the same each time.
+    fn pause(&mut self, (min, max): (Duration, Duration)) -> Duration {
+        let mut x = self.pause_seed;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.pause_seed = x;
+        let span = (max - min).as_millis() as u64;
+        min + Duration::from_millis(if span == 0 { 0 } else { x % (span + 1) })
     }
 
     /// Things web views reported that a step may be waiting for.
     pub fn note(&mut self, note: Note) {
         match note {
             Note::Snapshot { path, error } => {
+                if self
+                    .film
+                    .as_mut()
+                    .is_some_and(|film| film.picture(&path, error.as_deref()))
+                {
+                    return;
+                }
                 if self.snapshot.as_deref() == Some(path.as_path()) {
                     self.snapshot_result = Some(error);
                 }
@@ -170,10 +227,17 @@ impl ScriptRun {
         // The script's keys, clicks and commands are not the owner's at the keyboard: they
         // carry no front-end proof (spec/security/principals.md#R91, grants-trust R47).
         engine.editor_mut().set_scripted_input(!self.answers);
+        if let Some(film) = self.film.as_mut() {
+            film.tick(engine, web.as_deref_mut());
+        }
         let mut asks = Vec::new();
         let mut ran = 0;
         while !self.finished {
             let Some(step) = self.steps.get(self.at).cloned() else {
+                if let Some(error) = self.end_film() {
+                    self.fail(error);
+                    break;
+                }
                 self.finished = true;
                 say("done");
                 break;
@@ -205,13 +269,36 @@ impl ScriptRun {
                     say(&format!("release {}", describe(&chords)));
                     true
                 }
-                Step::Key(chords) => {
-                    for chord in &chords {
-                        engine.key(*chord);
+                Step::Key(chords) => match self.pace {
+                    None => {
+                        for chord in &chords {
+                            engine.key(*chord);
+                        }
+                        say(&format!("key {}", describe(&chords)));
+                        true
                     }
-                    say(&format!("key {}", describe(&chords)));
-                    true
-                }
+                    Some(pace) => {
+                        // One chord at a time, each after the pause the one before it
+                        // drew (R7).
+                        let now = Instant::now();
+                        if self.waiting_since.is_none() {
+                            self.waiting_since = Some(now);
+                            self.paced = (0, now);
+                        }
+                        let (fed, due) = self.paced;
+                        if fed < chords.len() && now >= due {
+                            engine.key(chords[fed]);
+                            let pause = self.pause(pace);
+                            self.paced = (fed + 1, now + pause);
+                        }
+                        if self.paced.0 == chords.len() && now >= self.paced.1 {
+                            say(&format!("key {}", describe(&chords)));
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                },
                 Step::Post(chords) => {
                     let Some(web) = web.as_deref_mut() else {
                         self.fail("post: there is no web host".to_owned());
@@ -371,6 +458,49 @@ impl ScriptRun {
                         }
                         Err(error) => self.fail(format!("frame {}: {error}", path.display())),
                     }
+                    true
+                }
+                Step::Film(dir, fps) => {
+                    if let Some(error) = self.end_film() {
+                        self.fail(error);
+                        break;
+                    }
+                    match Film::start(&dir, fps) {
+                        Ok(film) => {
+                            say(&format!("film {} at {fps} fps", dir.display()));
+                            self.film = Some(film);
+                        }
+                        Err(error) => {
+                            self.fail(format!("film {}: {error}", dir.display()));
+                            break;
+                        }
+                    }
+                    true
+                }
+                Step::FilmStop => {
+                    if self.film.is_none() {
+                        self.fail("film stop: no film is being taken".to_owned());
+                        break;
+                    }
+                    if let Some(error) = self.end_film() {
+                        self.fail(error);
+                        break;
+                    }
+                    true
+                }
+                Step::Pace(pace) => {
+                    self.pace = pace;
+                    say(&format!("pace {pace:?}"));
+                    true
+                }
+                Step::Caption(text) => {
+                    engine.editor_mut().set_message(text.clone());
+                    say(&format!("caption {text}"));
+                    true
+                }
+                Step::Size(width, height) => {
+                    asks.push(Ask::Resize(width, height));
+                    say(&format!("size {width} {height}"));
                     true
                 }
                 Step::Dump(path) => {
@@ -562,6 +692,10 @@ impl ScriptRun {
                     true
                 }
                 Step::Quit => {
+                    if let Some(error) = self.end_film() {
+                        self.fail(error);
+                        break;
+                    }
                     self.finished = true;
                     say("quit");
                     break;

@@ -23,6 +23,7 @@ mod boxes;
 mod chrome;
 mod damage;
 mod document;
+mod drawing;
 mod engine;
 mod glyphs;
 mod gpu;
@@ -92,8 +93,7 @@ pub use render::{RenderTimings, Renderer};
 pub use termgrid::{AtlasInfo, TerminalPane, TerminalStats};
 pub use text::monospace_families;
 pub use view::{
-    FrameStats, Hit, ModeLine, PromptRects, Rect, Theme, WorkspaceMark, DEFAULT_FONT_SIZE,
-    MAX_WORKSPACE_MARKS,
+    FrameStats, Hit, ModeLine, PromptRects, Rect, Theme, DEFAULT_FONT_SIZE, MAX_WORKSPACE_MARKS,
 };
 pub use windows::{PageSurface, WindowFrame};
 

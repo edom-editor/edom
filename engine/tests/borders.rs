@@ -120,9 +120,11 @@ fn dragging_the_divider_and_the_mode_line_resizes_the_windows_beside_them() {
         engine.pointer_at(x_right, mode_bottom + 1.0, t0),
         Pointer::RowResize
     );
-    // Higher up, inside the mode line: a part a click runs a command for (decision 0022).
+    // Higher up, inside the mode line: a part a click runs a command for (decision 0022),
+    // the workspace's box after the state's edge.
+    let x_workspace = t.rect.x as f32 + 22.0;
     assert_eq!(
-        engine.pointer_at(x_right, mode_bottom - 8.0, t0),
+        engine.pointer_at(x_workspace, mode_bottom - 8.0, t0),
         Pointer::Hand
     );
     let border = engine.border_at(divider, middle).expect("the divider");

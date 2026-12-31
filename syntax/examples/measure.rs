@@ -1,8 +1,8 @@
-//! What highlighting costs per keystroke on a large Rust file.
+//! What highlighting costs per keystroke on a large file.
 //!
 //! `cargo run --release -p edom-syntax --example measure [file.rs ...]`
 //!
-//! Without arguments the text is two of edom's own sources, `core/src/editor.rs` and
+//! The language is the first file's. Without arguments the text is two of edom's own sources, `core/src/editor.rs` and
 //! `engine/src/view.rs`, one after the other (about 5,000 lines). Prints the first parse,
 //! the query's compilation, and per keystroke (typing in the middle of the file, then
 //! deleting what was typed) the edit with its incremental reparse and the highlights of 60
@@ -58,7 +58,8 @@ fn main() {
 
     // The first parse, on a thread of its own as the editor does it; it also compiles the
     // query.
-    let mut syntax = Syntax::new(Language::Rust);
+    let language = Language::for_path(std::path::Path::new(&files[0])).expect("a known language");
+    let mut syntax = Syntax::new(language);
     let start = Instant::now();
     assert_eq!(
         syntax.update(&rope, Duration::from_millis(2), None),
@@ -71,7 +72,7 @@ fn main() {
     );
     let mut fulls = Vec::new();
     for _ in 0..5 {
-        let mut fresh = Syntax::new(Language::Rust);
+        let mut fresh = Syntax::new(language);
         let start = Instant::now();
         fresh.finish_now(&rope);
         fulls.push(start.elapsed());

@@ -1,0 +1,44 @@
+# LaTeX with edom-latex: C-c C-c builds in the background, C-c ` goes to the error, it is fixed and built again, and C-c C-v shows the PDF beside the source.
+#! path: /nix/store/p90cn18sfihgnvbl1v42p2bwpqd9wbd5-texlive-2025-r78234-final-env/bin
+#! flags: --package-dir {home}/.edom-store
+#! clone: https://github.com/edom-editor/edom-latex edom-latex
+#! init: (use-package edom-latex #:source "~/edom-latex")
+size {width} {height}
+wait 30000 prompt Trust package
+type yes
+key RET
+sleep 1500
+command find-file {home}/paper/paper.tex
+sleep 2000
+command trust-directory
+sleep 800
+key RET
+sleep 800
+key C-c C-c
+wait 40000 prompt wants
+type always
+key RET
+sleep 3000
+print prompt
+print message
+key C-g
+sleep 4000
+print message
+film {frames} {fps}
+sleep 800
+pace 90 160
+key C-c C-c
+sleep 6000
+key C-c `
+sleep 2000
+type f\l
+sleep 400
+type ciwtextbf
+key ESC
+sleep 600
+key C-c C-c
+sleep 6000
+key C-c C-v
+sleep 4000
+film stop
+quit

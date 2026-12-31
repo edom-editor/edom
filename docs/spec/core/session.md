@@ -94,7 +94,8 @@ The segment `safety` (left) shows `safe mode` (face `mode-line-warning`, a click
   buffers of that workspace unless a buffer visits that file now; the indices of its recently
   current buffers, most recent first; its window layout and selected window; and its guests
   (buffers of other workspaces its windows show) as (workspace index, buffer index). A window
-  names a guest `g` as buffer index `B + g`, B the number of buffers listed.
+  names a guest `g` as buffer index `B + g`, B the number of buffers listed. A workspace
+  with an untouched starter scratch also records its buffer index.
 - **R3.** A buffer MUST be kept as: a terminal by its shell's directory (with its terminal-daemon
   session id and host, if any); a page by its URL without query and fragment (not at all for a
   page of the `private` profile or an extension's own page; its profile if not `default`); a
@@ -124,7 +125,8 @@ The segment `safety` (left) shows `safe mode` (face `mode-line-warning`, a click
   remove the old workspaces; give
   names (a failed rename is the note `Workspace NAME lost its name: WHY`); start fetching the
   pages the current workspace's windows show (other restored pages are fetched when first
-  shown); restore the theme, font, recent files, projects, remote hosts, global marks and
+  shown); restore the theme and font (each only when the init files did not set it,
+  decision 0035), recent files, projects, remote hosts, global marks and
   default input method (an unknown method name is ignored); and read each restored file's undo
   history. It MUST return one note per thing not brought back.
 - **R8.** A buffer that cannot be restored MUST be noted `NAME was not restored: WHY`, and,
@@ -456,9 +458,10 @@ session    = "(edom-session" (version) (current) *workspace [frames]
              [theme] [theme-light] [theme-dark] [font] [input-method] [gmarks] ")"
 version    = "(version" NAT ")"                 ; 1
 current    = "(current" NAT ")"                 ; index in the row
-workspace  = "(workspace" [name] "(buffers" *buffer ")" "(recent" *NAT ")"
+workspace  = "(workspace" [name] [placeholder] "(buffers" *buffer ")" "(recent" *NAT ")"
              "(selected" NAT ")" "(windows" layout ")" [guests] ")"
 name       = "(name" STRING ")"
+placeholder = "(placeholder" NAT ")"            ; index of the untouched workspace starter
 buffer     = "(buffer" name content "(point" NAT ")" [profile] [ptyd] [host]
              [lmarks] [modes] ")"
 content    = "(file" STRING ")" / "(page" STRING ")" / "(text" STRING ")" / "(too-large)"
@@ -626,7 +629,7 @@ By attacker (`docs/threat-model.md`):
 | R1–R3 | `core/tests/session.rs::a_session_holds_the_row_the_windows_and_what_brings_each_buffer_back`, `::pages_are_kept_without_query_or_fragment_and_private_ones_not_at_all`, `::text_over_the_limit_is_not_kept`, `::the_font_is_kept_and_the_default_left_out`, `::the_theme_chosen_is_kept_and_auto_is_left_out` |
 | R4 | `core/tests/session.rs::a_session_comes_back_through_text` (undo not kept), `::restoring_replaces_what_was_there_and_keeps_only_what_a_session_holds` |
 | R5 | `core/tests/session.rs::saving_goes_through_the_file_system_and_clears_the_dirty_flag`, `shell/src/session.rs::tests::the_session_is_saved_when_idle_and_on_quit_and_restored_at_the_next_start` |
-| R7 | `core/tests/session.rs::a_session_comes_back_through_text`, `core/tests/session.rs::a_restored_session_is_the_session` (property test), `core/tests/undo_tree.rs::a_session_restores_files_with_their_histories` |
+| R7 | `core/tests/session.rs::a_session_comes_back_through_text`, `core/tests/session.rs::an_init_files_font_wins_over_the_sessions`, `core/tests/session.rs::a_restored_session_is_the_session` (property test), `core/tests/undo_tree.rs::a_session_restores_files_with_their_histories` |
 | R7 (frames) | `core/tests/frames.rs::a_session_makes_at_most_one_frame_per_workspace` |
 | R7 (pages) | `core/tests/session.rs::a_page_comes_back_by_its_url_and_is_fetched_when_first_shown`, `::with_a_web_host_a_restored_page_is_opened_in_a_web_view` |
 | R8 | `core/tests/session.rs::a_file_that_is_gone_is_left_out_and_said`, `core/tests/data_safety.rs::a_buffer_whose_restore_panics_is_skipped_said_and_kept_in_the_session`, `core/tests/data_safety.rs::a_file_on_a_volume_not_mounted_stays_in_the_session_and_a_deleted_one_goes` |

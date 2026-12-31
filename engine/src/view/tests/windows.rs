@@ -103,7 +103,10 @@ fn a_split_layout_is_laid_out_from_the_shares_with_a_view_and_a_mode_line_per_wi
         assert_eq!((text.x, text.y), (frame.rect.x + pad, frame.rect.y + pad));
         assert_eq!(text.width, frame.rect.width - 2 * pad);
         assert_eq!((mode.x, mode.width), (frame.rect.x, frame.rect.width));
-        assert_eq!(mode.height, line_h);
+        assert_eq!(
+            mode.height,
+            crate::chrome::mode_line_height(line_h as f32) as u32
+        );
         assert_eq!(mode.y + mode.height, frame.rect.y + frame.rect.height);
         assert_eq!(text.y + text.height, mode.y);
         assert_eq!(frame.lines, (text.height / line_h) as usize);
@@ -230,10 +233,10 @@ fn the_mode_line_of_a_window_that_is_not_selected_is_dimmed_and_shows_its_buffer
         texts(&view),
         [
             (
-                "N11/1*scratch*1:0  AllFundamental".to_owned(),
+                "1*scratch*1:0  AllFundamental".to_owned(),
                 Some("inactive".to_owned())
             ),
-            ("N11/1*scratch*1:0  AllFundamental".to_owned(), None),
+            ("1*scratch*1:0  AllFundamental".to_owned(), None),
         ]
     );
     // Selecting the other window moves the dimming and the cursor.
@@ -245,9 +248,9 @@ fn the_mode_line_of_a_window_that_is_not_selected_is_dimmed_and_shows_its_buffer
     assert_eq!(
         texts(&view),
         [
-            ("N11/1*scratch*1:0  AllFundamental".to_owned(), None),
+            ("1*scratch*1:0  AllFundamental".to_owned(), None),
             (
-                "N11/1*scratch*1:0  AllFundamental".to_owned(),
+                "1*scratch*1:0  AllFundamental".to_owned(),
                 Some("inactive".to_owned())
             ),
         ]
@@ -298,45 +301,47 @@ fn each_mode_line_shows_the_state_of_its_windows_buffer() {
                     .is_some_and(|e| e.local_name() == "modeline")
             })
             .map(|node| {
-                // The block of the state is the first child after the progress line.
-                let state = tree.node(node).unwrap().children()[1];
-                assert_eq!(tree.element(state).unwrap().local_name(), "state");
-                tree.text_content(state)
+                // The edge of the state is the first child: its class says which state,
+                // its colour in ui.css.
+                let state = tree.node(node).unwrap().children()[0];
+                let element = tree.element(state).unwrap();
+                assert_eq!(element.local_name(), "state");
+                element.attr("class").unwrap_or_default().to_owned()
             })
             .collect()
     };
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["N", "N"]);
+    assert_eq!(states(&view), ["normal", "normal"]);
 
     // Insert state in the left window's buffer: only its mode line says so.
     keys(&mut editor, "i");
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["I", "N"]);
+    assert_eq!(states(&view), ["insert", "normal"]);
     assert_eq!(view.cursor_rect().unwrap().width, 2, "a bar");
 
     // The right window is selected: its buffer is in normal state and gets a block; the
     // left one still says INSERT.
     editor.select_window(right).unwrap();
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["I", "N"]);
+    assert_eq!(states(&view), ["insert", "normal"]);
     assert!(view.cursor_rect().unwrap().width.abs_diff(cell_w) <= 1);
     keys(&mut editor, "V");
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["I", "VL"]);
+    assert_eq!(states(&view), ["insert", "visual"]);
 
     // Back in the left window: a bar again, and the right one stays in visual state.
     editor.select_window(left).unwrap();
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["I", "VL"]);
+    assert_eq!(states(&view), ["insert", "visual"]);
     assert_eq!(view.cursor_rect().unwrap().width, 2, "a bar");
 
     // A prompt has its own state; the mode lines keep saying what their buffers are in.
     keys(&mut editor, "M-x");
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["I", "VL"]);
+    assert_eq!(states(&view), ["insert", "visual"]);
     keys(&mut editor, "ESC");
     build(&mut view, &editor, 800, 300);
-    assert_eq!(states(&view), ["I", "VL"]);
+    assert_eq!(states(&view), ["insert", "visual"]);
 }
 
 #[test]

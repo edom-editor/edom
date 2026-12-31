@@ -606,6 +606,76 @@ fn a_page_loads_in_the_web_view_and_is_mirrored() {
     );
 }
 
+/// The pixels of a 24-bit BMP file as the `frame` step writes it, `0x00RRGGBB` from the
+/// top-left.
+fn read_bmp(path: &Path) -> (u32, u32, Vec<u32>) {
+    let bytes = std::fs::read(path).unwrap();
+    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    let (width, height) = (word(18), word(22));
+    let row = (width as usize * 3).div_ceil(4) * 4;
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for y in (0..height as usize).rev() {
+        for x in 0..width as usize {
+            let p = &bytes[54 + y * row + x * 3..][..3];
+            pixels.push(u32::from(p[2]) << 16 | u32::from(p[1]) << 8 | u32::from(p[0]));
+        }
+    }
+    (width, height, pixels)
+}
+
+/// A film of a page shows the page: the engine leaves the web view's box to the view, and
+/// the film pastes the view's own picture there.
+// spec: shell/film#R1, shell/film#R3, shell/film#R9
+#[test]
+#[ignore = "opens a window; run with `just test-web`"]
+fn a_film_shows_the_page_in_the_box_the_engine_leaves_to_the_web_view() {
+    let out = out_dir_of("film");
+    let output = run(
+        "film",
+        &[],
+        "size 640 480\n\
+         command browse-url {base}/index.html\n\
+         wait title Fixture one\n\
+         wait loaded\n\
+         wait placed\n\
+         film {out}/film 20\n\
+         sleep 1500\n\
+         frame {out}/engine.bmp\n\
+         print views\n\
+         quit\n",
+    );
+    println!("{output}");
+    assert!(line(&output, "ok   film").contains("written"), "{output}");
+    let manifest = std::fs::read_to_string(out.join("film/frames.ffconcat")).unwrap();
+    let last = manifest
+        .lines()
+        .last()
+        .and_then(|l| l.strip_prefix("file '"))
+        .and_then(|l| l.strip_suffix('\''))
+        .expect("a frame");
+    let filmed = edom_shell::film::read_png(&out.join("film").join(last)).unwrap();
+    let (width, height, drawn) = read_bmp(&out.join("engine.bmp"));
+    assert_eq!((filmed.width, filmed.height), (width, height));
+    // The window is 640 by 480 points at the screen's scale.
+    assert!(width >= 640 && height >= 480, "{width}x{height}");
+    let differ = filmed
+        .pixels
+        .iter()
+        .zip(&drawn)
+        .filter(|(a, b)| a != b)
+        .count();
+    assert!(
+        differ > 2_000,
+        "the page's picture is pasted where the engine drew nothing: {differ} pixels differ"
+    );
+    let colours: std::collections::HashSet<u32> = filmed.pixels.iter().copied().collect();
+    assert!(colours.len() > 20, "the page's text is in the frame");
+    assert!(
+        !out.join("film/.pages").exists(),
+        "the web views' pictures are removed"
+    );
+}
+
 fn out_dir_of(test: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("web")
@@ -4157,6 +4227,48 @@ fn text_the_system_inserts_is_typed_in_insert_state_and_refused_in_normal_state(
     );
     assert!(output.contains("script: insert é😀"), "{output}");
 }
+/// A page fills the screen as YouTube's button has it do, is not sized by edom while it
+/// does, comes back into its place in the window, and comes back by itself when it has a
+/// question, which is asked in edom's window.
+// spec: web/browser-security#R102
+#[test]
+#[ignore = "fills the screen for some seconds; run with `just test-web-fullscreen`"]
+fn real_fullscreen_page_fills_the_screen_and_comes_back() {
+    let output = run(
+        "real-fullscreen",
+        &["--visible"],
+        "command browse-url {base}/form.html\n\
+         wait title Fixture form\n\
+         wait loaded\n\
+         activate\n\
+         wait 3000 keywindow\n\
+         eval setInterval(() => { document.title = (document.fullscreenElement ? 'fills' : 'window') + (innerWidth >= screen.width ? ' wide' : ' narrow') }, 50)\n\
+         wait 3000 title window narrow\n\
+         print views\n\
+         eval document.documentElement.requestFullscreen()\n\
+         wait 10000 title fills wide\n\
+         # Frames are drawn meanwhile and the views placed: the page keeps its size.\n\
+         key j k j k\n\
+         sleep 1500\n\
+         expect title fills wide\n\
+         eval document.exitFullscreen()\n\
+         wait 10000 title window narrow\n\
+         wait 3000 placed\n\
+         print views\n\
+         eval document.documentElement.requestFullscreen()\n\
+         wait 10000 title fills wide\n\
+         eval setTimeout(() => alert('a question'), 0)\n\
+         wait 10000 prompt a question\n\
+         key RET\n\
+         wait 10000 title window narrow\n\
+         wait 3000 placed\n\
+         quit\n",
+    );
+    let views = lines_of(&output, "views:");
+    assert_eq!(views.len(), 2, "{output}");
+    assert_eq!(views[0], views[1], "back where it was: {output}");
+}
+
 /// The steps that probe a profile's store for what another site's frame can keep
 /// (spec/web/browser-security.md#R25): the frame of localhost in a page of 127.0.0.1, then
 /// localhost as a page of its own, then the frame again. `browse` opens a URL in the
@@ -4211,7 +4323,7 @@ fn third_party_cookies_and_storage_are_what_webkit_allows() {
     for line in &protections {
         assert!(
             line.starts_with(
-                "fraud_warnings true upgrade_known_hosts true element_fullscreen false"
+                "fraud_warnings true upgrade_known_hosts true element_fullscreen true"
             ),
             "{line}"
         );

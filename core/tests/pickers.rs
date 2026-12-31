@@ -952,12 +952,9 @@ fn a_project_is_opened_in_a_workspace_named_after_it() {
 
     // A buffer without a file in that workspace belongs to the project.
     let scratch = ed.find_buffer("*scratch*").unwrap();
-    let scratch_here = ed
-        .workspace_buffers(workspace)
-        .into_iter()
-        .find(|b| ed.buffer_file(*b).is_none())
-        .unwrap();
-    assert_eq!(ed.project_root(scratch_here), Path::new("/work/other"));
+    assert_eq!(ed.workspace_buffers(workspace), [readme]);
+    let notes = ed.create_buffer("notes");
+    assert_eq!(ed.project_root(notes), Path::new("/work/other"));
     assert_eq!(ed.project_root(scratch), Path::new("/home/me/proj"));
 
     // From elsewhere the same command goes to the workspace there is.

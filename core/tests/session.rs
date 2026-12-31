@@ -8,7 +8,7 @@ use std::sync::Arc;
 use edom_core::{
     Axis, Direction, Editor, KeyChord, KeyOutcome, KeySeq, MemFs, MemNet, Op, SavedBuffer,
     SavedContent, SavedLayout, SavedSession, SavedWindow, SavedWorkspace, SessionError,
-    ThemeChoice, TxnSource, WindowLayout, SESSION_TEXT_LIMIT, SESSION_VERSION,
+    ThemeChoice, TxnSource, Value, WindowLayout, SESSION_TEXT_LIMIT, SESSION_VERSION,
 };
 use proptest::prelude::*;
 
@@ -333,6 +333,7 @@ fn a_workspace_whose_buffers_are_all_gone_gets_a_scratch_buffer() {
     let session = SavedSession {
         workspaces: vec![SavedWorkspace {
             name: Some("7".to_owned()),
+            placeholder: None,
             buffers: vec![SavedBuffer {
                 ptyd: None,
                 host: None,
@@ -553,7 +554,7 @@ fn a_page_comes_back_by_its_url_and_is_fetched_when_first_shown() {
     assert_eq!(ed.current_buffer(), page);
     keys(&mut ed, "s-h");
     let session = ed.session();
-    let saved = &session.workspaces[1].buffers[1];
+    let saved = &session.workspaces[1].buffers[0];
     assert_eq!(
         saved.content,
         SavedContent::Page("https://example.test/".to_owned())
@@ -909,6 +910,40 @@ fn the_font_is_kept_and_the_default_left_out() {
     let mut back = editor(&fs);
     assert!(back.load_session(SESSION).restored);
     assert_eq!(back.font(), ed.font());
+}
+
+/// The font an init file sets wins over the one the session kept, as its theme does
+/// (decision 0035): changing the font in the init file takes effect at the next start.
+// spec: core/session#R7
+#[test]
+fn an_init_files_font_wins_over_the_sessions() {
+    let fs = files();
+    let mut ed = busy(&fs);
+    ed.set_font(edom_core::FontSetting {
+        family: Some("JuliaMono".into()),
+        points: 14.0,
+        weight: 400,
+        line_spacing: 0,
+    });
+    ed.save_session(SESSION).unwrap();
+    let mut back = editor(&fs);
+    back.while_loading_init(|ed| {
+        ed.run_command_with_args(
+            "package-set",
+            None,
+            vec![
+                Value::Str(String::new()),
+                Value::Str("font".into()),
+                Value::Str("JetBrains Mono, JuliaMono".into()),
+                Value::Str("init.rkt:5".into()),
+            ],
+        );
+    });
+    assert!(back.load_session(SESSION).restored);
+    assert_eq!(
+        back.font().family.as_deref(),
+        Some("JetBrains Mono, JuliaMono")
+    );
 }
 
 // spec: core/session#R1, core/session#R2, core/session#R3, engine/faces-themes#R46

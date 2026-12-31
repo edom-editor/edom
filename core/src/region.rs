@@ -56,6 +56,8 @@ pub(crate) struct Regions {
     log_start: usize,
     this_command: Option<String>,
     last_command: Option<String>,
+    /// How many outermost commands have ended.
+    commands_ended: u64,
 }
 
 impl Default for Regions {
@@ -66,6 +68,7 @@ impl Default for Regions {
             log_start: 0,
             this_command: None,
             last_command: None,
+            commands_ended: 0,
         }
     }
 }
@@ -164,6 +167,12 @@ impl Editor {
             .is_some_and(|s| !s.region || s.start < s.end)
     }
 
+    /// How many outermost commands have ended: with [`Editor::last_command`], what a front
+    /// end reads to act once after a command (the list after s-j, faces-themes R88).
+    pub fn commands_ended(&self) -> u64 {
+        self.regions.commands_ended
+    }
+
     /// Whether `transient-mark-mode` is on.
     pub fn transient_mark_mode(&self) -> bool {
         self.regions.transient
@@ -217,6 +226,7 @@ impl Editor {
         }
         self.regions.log_start = self.log.len();
         self.regions.last_command = self.regions.this_command.take();
+        self.regions.commands_ended += 1;
     }
 
     /// A Lisp command's batch edited `buffer`: its region is no longer active.

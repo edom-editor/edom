@@ -2104,3 +2104,23 @@ lacks, by the count `try-load-library` gives:
   `process-status`, `shell-command-to-string`, package.el accessors, color.el. It works by
   advising `completion-metadata-get`, which edom's prompt (the core's, with the `annotate`
   service) never calls; `completing-read` is unbound until round 4.
+
+## 2026-12-30, Markdown's text read with its second grammar (SYN-0013)
+
+Release build, the owner's Mac (Apple Silicon, macOS 27.0.1), other work running (load 5 to
+8), `cargo run --release -p edom-syntax --example measure -- FILE` with
+`docs/spec/web/browser-security.md` (2,043 lines, 163 KB), typing 552 characters in the
+middle and deleting them, 60 lines highlighted after each:
+
+| | p50 | p99 | max |
+|---|---|---|---|
+| edit and incremental reparse | 0.54 ms | 1.10 ms | 7.0 ms |
+| highlights of 60 lines, blocks and text | 0.92 ms | 1.52 ms | 2.8 ms |
+
+15 of 1,104 reparses went over the 2 ms budget to a thread. Not compared with the block
+grammar alone on the same file, and the keystroke-to-pixel bench was not rerun.
+
+Reading ordinary text takes about 1 us a byte. Text made to be slow, read to the end
+without a limit: 22 KB of `*a _b ` 20.4 s, 25 KB of `**a *b ` 10.3 s, 15 KB of `![[` 0.56 s.
+With R60's limits the first call for 129 such lines took 5.2 ms (one parser callback can run
+some milliseconds past the 2 ms), and later ones nothing.

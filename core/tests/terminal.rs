@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use edom_core::{
     BufferId, Editor, EvilState, FakeReply, FakeTerminal, KeyChord, KeySeq, MemProcesses, NamedKey,
-    ProcessCommand, TerminalMouseTracking as MouseTracking, TERMINAL_ERROR, TERMINAL_INSERT_LAYER,
-    TERMINAL_PASS_KEY,
+    ProcessCommand, TerminalMouseTracking as MouseTracking, Value, TERMINAL_ERROR,
+    TERMINAL_INSERT_LAYER, TERMINAL_PASS_KEY,
 };
 
 /// An editor with evil on, whose waker sends on the returned channel.
@@ -650,7 +650,8 @@ fn escape_leaves_insert_state_unless_a_full_screen_program_runs() {
     assert!(input_is(&processes, b"\x1b[D\x1b\x1b[D\x1b"));
 }
 
-/// TERM-0022: ESC leaves insert state for Claude Code even on the alternate screen, by the
+/// TERM-0022: ESC leaves insert state for Claude Code, once the setting
+/// terminal-escape-programs names it (TERM-0053), even on the alternate screen, by the
 /// name of the program in the pty's foreground; ESC in normal state then reaches it (so
 /// `ESC ESC` from insert state is its interrupt), and `C-c e` sends one from insert state.
 /// At a shell prompt ESC in normal state sends nothing.
@@ -672,6 +673,17 @@ fn escape_leaves_insert_state_for_claude_code_and_reaches_it_from_normal_state()
     // Claude Code (nixpkgs runs it as `.claude-unwrapped`) on the alternate screen.
     processes.set_tty_foreground(0, Some(".claude-unwrapped"));
     assert_eq!(ed.terminal_foreground(term), vec![".claude-unwrapped"]);
+    // No program is an escape program unless the user names it (TERM-0053).
+    assert!(ed.terminal_escape_programs().is_empty());
+    assert!(!ed.terminal_escape_program_runs(term));
+    ed.set_setting(
+        "terminal-escape-programs",
+        Value::List(vec![
+            Value::Str("claude".into()),
+            Value::Str("codex".into()),
+        ]),
+    )
+    .unwrap();
     assert!(ed.terminal_escape_program_runs(term));
     processes.tty_print(0, b"\x1b[?1049h");
     assert!(until(&mut ed, &woken, WAIT, |ed| ed
@@ -1023,8 +1035,20 @@ fn directory_title_and_links_come_from_the_shell() {
         std::path::PathBuf::from("/work/repo")
     );
     run_line(&mut ed, &woken, term, "title building");
-    assert_eq!(ed.buffer_name(term), Some("*terminal: building*"));
+    assert_eq!(
+        ed.buffer_name(term),
+        Some("building"),
+        "named by the title alone"
+    );
     assert_eq!(ed.terminal_title(term), Some("building"));
+    // An agent's long title is cut in the name; the title keeps all of it.
+    let long = "Fixing-the-mode-line-so-the-buffer-index-shows-up";
+    run_line(&mut ed, &woken, term, &format!("title {long}"));
+    assert_eq!(ed.terminal_title(term), Some(long));
+    let name = ed.buffer_name(term).unwrap().to_owned();
+    let shown = name.as_str();
+    assert!(shown.chars().count() <= 33, "{name}: 32 and the …");
+    assert!(shown.starts_with("Fixing-the-mode-line"), "{name}");
 
     run_line(&mut ed, &woken, term, "link");
     let line = lines_of(&ed, term)
@@ -1729,6 +1753,25 @@ fn in_normal_state_the_wheel_goes_to_a_program_on_the_alternate_screen() {
     assert!(ed.terminal_wheel(term, -3, (0, 0), (0, 0), None).is_some());
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(processes.tty_input(0), want);
+}
+
+// spec: platform/terminals#R36
+#[test]
+fn normal_j_and_k_scroll_a_fullscreen_program_only_past_the_edges() {
+    let (mut ed, woken, processes, term) = scrolled_shell();
+    processes.tty_print(0, b"\x1b[?1049h");
+    assert!(until(&mut ed, &woken, WAIT, |ed| ed
+        .terminal_modes(term)
+        .unwrap()
+        .alternate_screen));
+    key(&mut ed, "C-c C-n g g");
+    key(&mut ed, "j 3 k");
+    let window = ed.selected_window();
+    assert_eq!(ed.take_window_scrolls(), [(window, -2)]);
+    assert_eq!(ed.buffer(term).unwrap().line_of(ed.point()), 0);
+    key(&mut ed, "G j");
+    assert_eq!(ed.take_window_scrolls(), [(window, 1)]);
+    assert_eq!(ed.evil_state(), Some(EvilState::Normal));
 }
 
 // spec: platform/terminals#R15

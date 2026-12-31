@@ -44,12 +44,28 @@ target="${CARGO_TARGET_DIR:-$root/target}"
 # The program: edom-shell (the core alone), or a distribution's (decision 0182), which `just
 # app` names in EDOM_APP_BINARY. Either is Contents/MacOS/edom-shell in the bundle.
 binary="${EDOM_APP_BINARY:-$target/release/edom-shell}"
-app="$target/edom.app"
+installed="$target/edom.app"
+# While an edom runs from target/edom.app, its bundle is left alone: replacing a running
+# app's bundle leaves a window manager (AeroSpace) holding a window that is gone. The new
+# one is put beside it as edom-next.app, which restart-edom moves into place once the old
+# process has exited (spec/shell/app.md R126). With none running it is built in place, and
+# a staged one left from before goes, so that a restart does not bring back an older build.
+# -a: a build started in one of edom's own terminals has edom among its ancestors, which
+# pgrep leaves out otherwise. macOS's pgrep, whatever else is on PATH.
+if /usr/bin/pgrep -af "^$installed/Contents/MacOS/edom-shell" > /dev/null; then
+    app="$target/edom-next.app"
+    staged=1
+else
+    app="$installed"
+    staged=0
+    if [ -d "$target/edom-next.app" ]; then chmod -R u+w "$target/edom-next.app"; fi
+    rm -rf "$target/edom-next.app"
+fi
 identifier="${EDOM_BUNDLE_ID:-dev.edom.app}"
-if [ -z "${EDOM_BUNDLE_ID:-}" ] && [ -f "$app/Contents/Info.plist" ]; then
-    before="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" 2> /dev/null || true)"
+if [ -z "${EDOM_BUNDLE_ID:-}" ] && [ -f "$installed/Contents/Info.plist" ]; then
+    before="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$installed/Contents/Info.plist" 2> /dev/null || true)"
     if [ -n "$before" ] && [ "$before" != "$identifier" ]; then
-        echo "$app was built as $before; this build would be $identifier. macOS keeps an" >&2
+        echo "$installed was built as $before; this build would be $identifier. macOS keeps an" >&2
         echo "app's data (its web stores, the cookie jars' Keychain item) by that identifier." >&2
         echo "Set EDOM_BUNDLE_ID=$before to keep it, or EDOM_BUNDLE_ID=$identifier to change." >&2
         exit 1
@@ -150,4 +166,8 @@ $(if [ "$dev_lisp" = 1 ]; then echo "  <key>EDOM_ROOT</key><string>$root</string
 sign_app "$app"
 "$root/scripts/check-app.sh" "$app"
 echo "made $app"
-echo "run it with: open $app"
+if [ "$staged" = 1 ]; then
+    echo "edom is running: restart-edom (SPC q R) puts the new build in place"
+else
+    echo "run it with: open $app"
+fi

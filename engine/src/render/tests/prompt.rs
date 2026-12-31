@@ -156,9 +156,8 @@ fn the_prompt_cursor_is_a_bar_in_insert_state_and_a_block_in_normal_state() {
             assert!(bar.y >= echo.y);
             assert_eq!(count_other(&frame, bar, theme.cursor), 0);
             // Only the bar, the buffer's hollow cursor and the block of normal state in the
-            // mode line have the cursor colour: the row of workspaces is not shown.
+            // mode line have the cursor colour.
             let hollow = renderer.prompt_rects().unwrap().inactive_cursor.unwrap();
-            assert!(renderer.workspace_marks().is_empty());
             let mode_line = renderer.mode_line().unwrap().rect;
             let everything = Rect {
                 x: 0,

@@ -135,3 +135,24 @@ fn a_lisp_commands_reporter_is_done_when_its_invocation_ends() {
     ed.progress_invoke_ended(7);
     assert!(ed.progress_reporters().is_empty());
 }
+
+/// A job for a buffer (Agda checking a file) shows on that buffer's mode line alone; a job
+/// for none shows on every buffer's.
+// spec: input/commands#R101
+#[test]
+fn a_job_for_a_buffer_shows_only_on_its_mode_line() {
+    let (mut ed, jobs) = editor();
+    let own = ed.current_buffer();
+    let other = ed.create_buffer("other");
+    key(&mut ed, "C-c j");
+    let job = jobs.lock().unwrap()[0].clone();
+    assert!(
+        ed.buffer_job(other).is_some(),
+        "for no buffer: shown everywhere"
+    );
+    job.set_buffer(own);
+    assert_eq!(job.buffer(), Some(own));
+    assert_eq!(ed.buffer_job(own).unwrap().text, "Counting");
+    assert_eq!(ed.buffer_job(other), None);
+    job.done();
+}

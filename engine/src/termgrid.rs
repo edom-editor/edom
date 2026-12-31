@@ -169,6 +169,7 @@ pub(crate) fn lay_out_pane(
     info: &GridInfo,
     offset: f32,
     focused: bool,
+    lit: bool,
     overlaid: bool,
 ) -> (TerminalPane, PaneDraw) {
     use vello::kurbo::{BezPath, Shape};
@@ -245,6 +246,9 @@ pub(crate) fn lay_out_pane(
         let y = origin.1 + ch * f64::from(row);
         to_rect(KurboRect::new(x, y, x + cw * f64::from(span), y + ch).intersect(grid))
     });
+    // A dark spell of the blinking cursor draws no live cursor; its place is still
+    // reported (spec/engine/rendering#R90).
+    let cursor = cursor.filter(|_| lit || !focused);
     let fit = |size: f64, cell: f64| (size.max(0.0) / cell).floor().min(f64::from(u16::MAX)) as u16;
     let pane = TerminalPane {
         window,

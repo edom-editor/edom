@@ -81,6 +81,8 @@ front end.
 | `Engine::render_editor_to_surface(&Editor, &mut WindowSurface) -> Result<bool, _>` | Draws another editor (the shell's notice in degraded mode); reads and changes nothing of the session. |
 | `Engine::set_present_mode(surface, PresentMode)` | `Immediate` (default) or `Vsync` (FIFO) from the next frame. |
 | `Engine::next_deadline() -> Option<Instant>`, `Engine::tick(now) -> bool` | R5. |
+| `Engine::set_has_keyboard(on, now)`, `Engine::cursor_lit() -> bool`, `Renderer::set_cursor_lit(bool)` | The blinking cursor, R90. |
+| `blink-cursor-mode` (global mode, on by default); settings `blink-cursor-interval` (number, seconds, 0.5), `blink-cursor-delay` (number, seconds, 0.5), `blink-cursor-blinks` (int, 10) | R90; anyone who may set a core setting. |
 | `Renderer::try_new() -> Result<Renderer, RenderError>` | `NoAdapter` when no GPU can run vello. `Renderer::new` panics instead. |
 | `Renderer::take_stats() -> FrameStats` | Work done since last taken: elements restyled, boxes built, lines shaped, layout passes, terminal and glyph atlas counts (`GlyphStats`: `glyphs`, `rects`, `rasterised`, `fallback`, `grown`, `resets`, `evicted`). |
 | `Renderer::last_timings() -> RenderTimings` | `scene`, `lines_shaped`, `submit`, `gpu`, `readback`, `acquire`, `present`; `cpu() = scene + submit`. |
@@ -115,8 +117,9 @@ Commands, settings and hooks: none. The settings that change what is drawn (font
   state; the selection; the theme (by pointer); italic constructs; the font generation;
   the content tree's change sequence; each terminal's generation.
 - **R2.** The redraw flag MUST be set by every key (`key_at`), by a size change, by a change
-  of the sanitised scale, by the which-key panel showing or hiding, and by `tick` when a
-  glide or a mode line's clock is due.
+  of the sanitised scale, by the which-key panel showing or hiding, by `tick` when a
+  glide or a mode line's clock is due, and by the blinking cursor's lit state changing
+  (R90).
 - **R3.** After a frame is drawn the engine MUST record its fingerprint and set the redraw
   flag to: the page laid out only in part (`page_incomplete`) or `after_frame` having
   changed the editor (window sizes told, a window's first line moved, point moved into view
@@ -124,8 +127,8 @@ Commands, settings and hooks: none. The settings that change what is drawn (font
 - **R4.** `FrameTiming::input_at` of a frame MUST be the arrival time of the earliest key
   given since the last frame drawn, and `None` when there was none.
 - **R5.** `next_deadline()` MUST be the earliest of: the which-key pause's end, the next
-  frame of a glide, the mode line's next clock change, the next Lisp timer; `None` when
-  none exists. `tick(now)` before every deadline MUST do nothing visible and return
+  frame of a glide, the mode line's next clock change, the next Lisp timer, the blinking
+  cursor's next change (R90); `None` when none exists. `tick(now)` before every deadline MUST do nothing visible and return
   `needs_redraw()`. With nothing due the engine MUST NOT ask to be woken (idle uses no CPU).
 
 ### The order of a frame
@@ -171,10 +174,12 @@ Commands, settings and hooks: none. The settings that change what is drawn (font
   between windows side by side); the which-key panel; the minibuffer (its candidates, then
   the echo line). Each window (`pane`) is its text view above its mode line.
 - **R15.** The echo line MUST always be `min(line_h + pad, height)` high at the bottom of the
-  frame. A window's mode line MUST be shown iff fit >= 2. A prompt's candidate rows MUST
-  number `min(wanted, fit - 1 - (1 if mode lines are shown))`, where `wanted` is the number
-  of matches capped by the candidate-rows setting (one row for a picker's note when nothing
-  matches), so at least one text row remains.
+  frame. A window's mode line MUST be `mode_h = round(1.4 * line_h)` high (`MODE_LINE_LINES`)
+  and shown iff the room above the echo line is at least `line_h + mode_h`. A prompt's
+  candidate rows MUST number `min(wanted, below - 1)`, `below` being the rows of `line_h`
+  in that room less `mode_h` when mode lines are shown (the whole room otherwise), where
+  `wanted` is the number of matches capped by the candidate-rows setting (one row for a
+  picker's note when nothing matches), so at least one text row remains.
 - **R16.** The which-key panel MUST take at most `min(floor(fit / 3) - 1, 10)` rows of
   entries (saturating at 0) plus its heading, and MUST be shown only in the focused frame.
 
@@ -302,6 +307,22 @@ Commands, settings and hooks: none. The settings that change what is drawn (font
   whole width inside the text area, moving only as far as needed and never below 0; in a
   window that wraps it MUST be 0. In a wrapping window, a cursor on a blank that hangs past
   a row's end MUST be drawn at the row's right edge.
+- **R90.** *The blinking cursor.* While `blink-cursor-mode` is on and the front end has
+  said it has the keyboard (`set_has_keyboard(true, _)`; an engine starts without it, so
+  a headless host never blinks), the live cursor (R36's block or bar, the prompt's, and a
+  focused terminal's) MUST be lit or dark as follows, with `from` the latest key, click,
+  wheel event or gain of the keyboard, `d` = `blink-cursor-delay`, `i` =
+  `blink-cursor-interval` (each a number of seconds, whole or a decimal string, clamped
+  to 0.05 to 86,400; not a number: 0.5) and `n` = `blink-cursor-blinks` (`<= 0`: no end):
+  lit before `from + d`; after it, spell `k = floor((now - from - d) / i)` is dark for even
+  `k` and lit for odd `k`; when `n > 0`, lit for every `k >= 2n - 1`. A dark spell MUST draw
+  nothing of the live cursor and MUST still report its place (`cursor_rect`, a terminal
+  pane's cursor) as a lit one would; hollow cursors MUST NOT blink. A key, click or wheel
+  event MUST light the cursor at once. `next_deadline()` MUST include the start of the
+  next spell whose lit state differs from the current one, and none after the last
+  change: none once the last lit spell has begun, while the mode is off, or without the
+  keyboard. Turning the mode off or losing the keyboard MUST light the cursor by the next
+  key, tick or pump.
 
 ### Scale and displays
 
@@ -360,8 +381,7 @@ Commands, settings and hooks: none. The settings that change what is drawn (font
 - **R52.** The echo line MUST show, in order: the prompt and its input (a one-line view, a
   bullet per character for a concealed input, cut at its box with the text shifted so the
   cursor is in view), then the keys of an unfinished command or the first line of the
-  message (in brackets after a prompt's input), and at its end the row of workspaces for
-  1,500 ms after the workspaces changed. A frame that is not focused shows no message.
+  message (in brackets after a prompt's input). A frame that is not focused shows no message.
 - **R53.** The mode line of a window that is not selected MUST be drawn dimmed (the
   `inactive` class).
 
@@ -373,6 +393,8 @@ Commands, settings and hooks: none. The settings that change what is drawn (font
 - **R55.** A glide to a new first line MUST ease out (cubic) over
   `min(60 ms + 15 ms * lines, 150 ms)`, start at most two boxes of rows short of its target,
   be shown a frame (8.333 ms) into its start, and ask for a frame every 8.333 ms until over.
+  A normal or visual line-motion key crossing the visible edge shows the new cursor row
+  on the next frame, without a glide.
 
 ### The performance gate
 
@@ -708,10 +730,10 @@ recovered from without a restart (R62 to R64, R70, R71).
 | R49 | `engine/src/view/tests/wrap.rs::a_centred_column_shifts_the_text_the_cursor_and_the_selections` (the margin colour unchecked) |
 | R50 | `engine/src/view/tests/popup.rs::the_popup_is_below_the_anchor_with_its_text_under_it`, `the_popup_goes_above_when_there_is_no_room_below_and_stays_in_the_window`, `the_input_methods_popup_is_at_the_keys_in_a_prompt`, `a_terminals_popup_is_at_its_cursor_with_the_keys_over_the_grid`; the 80-cell cap and "never over a page" unchecked |
 | R51 | `engine/src/view/tests/popup.rs::showing_and_moving_through_the_popup_restyles_and_lays_out_nothing` |
-| R52 | `engine/src/render.rs::tests::echo_area_shows_the_message`, `echo_area_shows_the_pending_prefix`; `engine/src/view.rs::tests::echo_text_prefers_the_pending_prefix`, `the_workspace_row_shows_for_a_moment_after_the_workspaces_change`; `engine/src/view/tests/prompt.rs::a_message_and_pending_keys_show_after_the_input`, `long_and_multi_line_input_keeps_the_cursor_in_the_frame` |
+| R52 | `engine/src/render.rs::tests::echo_area_shows_the_message`, `echo_area_shows_the_pending_prefix`; `engine/src/view.rs::tests::echo_text_prefers_the_pending_prefix`, `the_list_shows_for_a_moment_after_s_j_or_s_h`; `engine/src/view/tests/prompt.rs::a_message_and_pending_keys_show_after_the_input`, `long_and_multi_line_input_keeps_the_cursor_in_the_frame` |
 | R53 | `engine/src/view/tests/windows.rs::the_mode_line_of_a_window_that_is_not_selected_is_dimmed_and_shows_its_buffers_state` |
 | R54 | unchecked (windowed) |
-| R55 | `engine/src/scroll.rs::tests::a_new_line_from_the_core_glides_there_with_an_ease_out`, `a_glide_interrupted_goes_on_from_where_it_is_shown`, `a_long_jump_glides_only_the_last_two_boxes`, `a_new_line_height_rests_on_the_line`; `engine/tests/smooth_scroll.rs::a_scrolling_key_glides_in_frames_the_engine_asks_for` |
+| R55 | `engine/src/scroll.rs::tests::a_new_line_from_the_core_glides_there_with_an_ease_out`, `a_glide_interrupted_goes_on_from_where_it_is_shown`, `a_long_jump_glides_only_the_last_two_boxes`, `a_new_line_height_rests_on_the_line`; `engine/tests/smooth_scroll.rs::a_scrolling_key_glides_in_frames_the_engine_asks_for`, `engine/tests/smooth_scroll.rs::line_motion_draws_the_cursor_row_immediately_at_both_edges` |
 | R56 | `bench/src/runner.rs::tests::the_headline_excludes_gpu_wait_and_readback`, `a_real_frame_is_submitted_and_completed_for_every_keystroke`; `bench/src/scenarios.rs::tests::the_gpu_wait_enters_the_verdict_and_readback_never_does` |
 | R57 | `bench/src/scenarios.rs::tests::the_gpu_wait_enters_the_verdict_and_readback_never_does`, `summarize_splits_by_key_kind_and_applies_the_target`, `without_a_render_stage_the_case_is_incomplete_not_passed`, `an_empty_run_fails_the_verdict`; `bench/src/stats.rs::tests::p99_of_a_thousand_samples_is_the_990th`; `bench/src/cli.rs::tests::defaults`; `bench/tests/smoke.rs::exit_codes` |
 | R58 | unchecked (a statement of what is not measured) |
@@ -747,6 +769,7 @@ recovered from without a restart (R62 to R64, R70, R71).
 | R87 | `engine/src/engine.rs::tests::ranges_and_faces_that_change_without_a_key_change_the_fingerprint` |
 | R88 | unchecked (needs a panic inside the grid pass's raster) |
 | R89 | unchecked (see `spec/engine/syntax#R53`) |
+| R90 | `core/src/blink.rs::tests::the_cursor_is_lit_then_blinks_then_stays_lit`, `without_an_end_it_blinks_on`; `engine/tests/blink_cursor.rs::the_cursor_blinks_after_a_pause_and_then_stays_lit`, `a_key_lights_the_cursor_and_starts_the_pause_again`, `blink_cursor_mode_off_keeps_the_cursor_lit`; the terminal's cursor and the clamps unchecked |
 
 Rules no test checks: R6, R13, R31, R34, R35, R42, R43, R54, R58, R59, R60, R62 to R65,
 R68 to R70, R74, R75, R77 to R79, R81 to R83, R88, R89; in part R84, R85, R86, R5 (idle), R10 (eviction), R12 (no

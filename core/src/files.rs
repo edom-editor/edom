@@ -2325,8 +2325,10 @@ const JUMP_BACK_MAX: usize = 100;
 impl Editor {
     /// Remember where point is in the current buffer's file, for `M-,` (xref-go-back)
     /// after a jump to a definition: the language server's, Agda's. Shared by them, as
-    /// xref's marker stack is in Emacs.
+    /// xref's marker stack is in Emacs. With evil on it is a jump too, so `C-o` comes back
+    /// to it (evil R16).
     pub fn remember_jump(&mut self) {
+        self.evil_push_jump();
         let buffer = self.current_buffer();
         if let (Some(path), Some(leaf)) = (
             self.buffer_file(buffer).map(Path::to_owned),

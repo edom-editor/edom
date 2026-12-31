@@ -249,6 +249,9 @@ pub struct Requests {
     pub quit: bool,
     /// The quit is a restart: start edom again once this one has gone (`restart-edom`).
     pub restart: bool,
+    /// Take the focused frame into the system's full screen, or out of it
+    /// (`toggle-frame-fullscreen`, windows R88).
+    pub fullscreen: bool,
 }
 
 /// How a key sequence resolves, with the names owned.
@@ -471,6 +474,8 @@ pub struct Editor {
     pub(crate) minibuffer: MinibufferState,
     /// Which-key's settings and the generation of the key sequence in progress.
     pub(crate) which_key: WhichKeyState,
+    /// Whether the cursor blinks (`blink-cursor-mode`).
+    pub(crate) blink: crate::blink::BlinkState,
 
     /// Pages: what is shown where, what is being fetched, and the one way to the network.
     pub(crate) browser: Browser,
@@ -758,6 +763,7 @@ impl Editor {
             evil: Evil::default(),
             minibuffer: MinibufferState::default(),
             which_key: WhichKeyState::default(),
+            blink: crate::blink::BlinkState::default(),
             browser: Browser::new(),
             search: SearchState::default(),
             broker: crate::broker::Broker::default(),
@@ -902,6 +908,7 @@ impl Editor {
         // Emacs's editing keys, the mark and replacing (decisions 0140, 0141, 0144).
         crate::region::install(&mut editor);
         crate::savehist::install(&mut editor);
+        crate::blink::install(&mut editor);
         crate::simple::install(&mut editor);
         crate::replace::install(&mut editor);
         // Evil is defined from the start and off: `evil-mode` turns it on at run time, and
@@ -1392,6 +1399,12 @@ impl Editor {
     /// Whether a quit has been asked for and not yet taken ([`Editor::take_requests`]).
     pub fn quit_requested(&self) -> bool {
         self.requests.quit
+    }
+
+    /// Ask the front end to take the focused frame into the system's full screen, or out
+    /// of it (`toggle-frame-fullscreen`).
+    pub fn request_fullscreen_toggle(&mut self) {
+        self.requests.fullscreen = !self.requests.fullscreen;
     }
 
     /// Ask the host application to quit and start again (`restart-edom`). A host without a

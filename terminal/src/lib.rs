@@ -30,6 +30,7 @@ mod pty;
 pub mod ptyd;
 #[cfg(unix)]
 mod session;
+mod shape_request;
 pub mod snapshot;
 #[allow(unsafe_code)]
 mod sys;

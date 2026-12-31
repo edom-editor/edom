@@ -2,7 +2,9 @@
 
 Written from the code as of 2026-11-21 (`syntax/`, `core/src/syntax.rs`,
 `core/src/major_mode.rs`, `core/src/buffer.rs`, `engine/src/leaf.rs`, `engine/src/engine.rs`).
-Reasons are in `docs/design/decisions/syntax.md` (SYN-0001 to SYN-0007), decisions 0061 and
+Reasons are in `docs/design/decisions/syntax.md` (SYN-0001 to SYN-0007; the `lamd` language
+of SYN-0010 and R58's lazy modes of SYN-0011 were added on 2026-12-10, the `antt` language
+of SYN-0012 on 2026-12-18), decisions 0061 and
 0117.
 
 ## 1. Scope
@@ -49,7 +51,7 @@ buffer's language but are specified with editing.
 
 | Item | Contract |
 |---|---|
-| `Language` (enum), `Language::ALL: [Language; 24]`, `name()`, `from_name(&str)`, `for_path(&Path)`, `Display` | R1, R2 |
+| `Language` (enum), `Language::ALL: [Language; 26]`, `name()`, `from_name(&str)`, `for_path(&Path)`, `Display` | R1, R2 |
 | `Face` (enum), `Face::ALL: [Face; 20]`, `index()`, `name()` | R5 |
 | `face_for_capture(&str) -> Option<Face>` | R6 |
 | `Span` | §2, R24 |
@@ -101,10 +103,10 @@ buffer the mode's language as R34 says.
 
 ### Languages, grammars and queries
 
-**R1.** The languages are exactly these 24, in this order (`Language::ALL`), with these names
+**R1.** The languages are exactly these 26, in this order (`Language::ALL`), with these names
 (`Language::name`): `rust`, `nix`, `agda`, `lean`, `typst`, `latex`, `elisp`, `markdown`,
 `racket`, `scheme`, `toml`, `json`, `bash`, `python`, `yaml`, `javascript`, `typescript`,
-`tsx`, `go`, `c`, `cpp`, `html`, `css`, `lua`. `Language::from_name(l.name())` MUST be
+`tsx`, `go`, `c`, `cpp`, `html`, `css`, `lua`, `lamd`, `antt`. `Language::from_name(l.name())` MUST be
 `Some(l)` for each, and `from_name` of any other string MUST be `None` (exact, case-sensitive
 comparison).
 
@@ -144,17 +146,22 @@ comparison).
    | `html`, `htm` | html |
    | `css` | css |
    | `lua` | lua |
+   | `lamd` | lamd |
+   | `antt` | antt |
 
 4. otherwise `None`.
 
-**R3.** Every grammar MUST be compiled into edom from a crate listed in `syntax/Cargo.toml`;
+**R3.** Every grammar MUST be compiled into edom from a crate listed in `syntax/Cargo.toml`
+(from crates.io, except `lamd`'s and `antt`'s, from the edom-editor organisation's git at a
+pinned commit: SYN-0010, SYN-0012);
 edom MUST NOT load a grammar at run time (SYN-0007). Every grammar and query MUST be MIT,
 Apache-2.0 or 0BSD; no helix (MPL-2.0) query is used.
 
 **R4.** Each language's highlight query is fixed at build time: the grammar crate's own
 query, except `lean`, `typst` and `latex`, whose query is edom's (`syntax/queries/*.scm`);
-`markdown` uses the crate's block query only. Where a query builds on another, the parts are
-joined with `"\n"` in this order: `javascript` = JavaScript's highlights, then its JSX
+`markdown` uses the crate's block query, then `syntax/queries/markdown.scm` (a fenced
+block's content is `raw`), and R59's second grammar for the text in its blocks. Where a
+query builds on another, the parts are joined with `"\n"` in this order: `javascript` = JavaScript's highlights, then its JSX
 highlights; `typescript` = JavaScript's, then TypeScript's; `tsx` = JavaScript's,
 JavaScript's JSX, then TypeScript's; `go` = the crate's, then `syntax/queries/go.scm`; `cpp`
 = C's, then C++'s. Every language's query MUST compile against its grammar.
@@ -384,6 +391,8 @@ it another mode.
 | html | `html-ts-mode` | `html-mode` | HTML |
 | css | `css-ts-mode` | `css-mode` | CSS |
 | lua | `lua-ts-mode` | `prog-mode` | Lua |
+| lamd | `lamd-ts-mode` | `prog-mode` | LambekD |
+| antt | `antt-ts-mode` | `prog-mode` | AnTT |
 
 `js-mode`, `c-mode`, `c++-mode`, `html-mode` and `css-mode` are built-in modes deriving from
 `prog-mode` with the language of their tree-sitter mode; no file gets them by R35.
@@ -395,8 +404,8 @@ path as the visit named it, without the backup or version suffix of R41), MUST b
 against each entry's REGEXP in list order,
 REGEXP read in Emacs's regular-expression syntax and searched anywhere in the string
 (`\\'` anchors the end). The first entry whose REGEXP matches and whose MODE is a defined
-major mode, not defined by a disabled Lisp package, wins; entries that match but name no
-usable mode are skipped. Matching is case-sensitive first; when no entry wins so, the
+major mode, not defined by a disabled Lisp package, or the stub of R58, wins; entries that
+match but name no usable mode are skipped. Matching is case-sensitive first; when no entry wins so, the
 entries MUST be tried again in order ignoring case (Emacs's `auto-mode-case-fold`, on by
 default; edom has no setting for it).
 
@@ -534,6 +543,39 @@ language is set MUST get no language and no tree: it is plain text, as Emacs's t
 modes refuse a buffer past `treesit-max-buffer-size`. A buffer that grows past it keeps
 the language it has.
 
+**R58.** When the winning entry's MODE (R34) is not a defined major mode but the use-package
+stub of a mode (`#:modes`, or `#:mode`'s, spec/packages-system/packages.md R37) whose
+package is declared, enabled, not disabled by its declaration, and neither loaded nor failed
+to load, the package MUST be loaded as running the stub would (packages R71, with CMD the
+mode, its failure said in the echo area), the call recorded for the buffer (one per mode and
+buffer, at most 16, run as packages R69 says, so the buffer is turned to MODE once the
+package has loaded), and the buffer meanwhile given R35's mode, if any (Emacs's autoload of
+a mode function, made asynchronous).
+
+**R59.** Markdown is two grammars: one for the blocks (the buffer's tree) and one for the
+text in them. The text of each `inline` and `pipe_table_cell` node on the lines asked for
+MUST be read with the second (`tree_sitter_md::INLINE_LANGUAGE`, its query then
+`syntax/queries/markdown-inline.scm`), and what it finds painted over the first's faces:
+`*x*` and `_x_` are `emphasis`, `**x**` and `__x__` `strong`, `` `x` `` `raw`, a link's text
+and address `link`, `~~x~~` `comment`, a backslash escape `escape`, and the marks themselves
+`punctuation`. A child of kind `block_continuation` (the `> ` or indentation that starts the
+next line) is not text: it is left out of what is read and keeps its face. Where two kinds
+overlap the innermost has the text (`***x***` is one of them, not both). LaTeX's
+`\textbf{x}` is `strong`, `\emph`, `\textit` and `\textsl` `emphasis`, `\texttt` `raw`.
+
+**R60.** Reading text (R59) MUST NOT hold a frame. One call for highlights reads at most
+2 ms on the calling thread (`FRAME_BUDGET`, checked by the parser as it goes); a paragraph
+that does not fit is read on a thread of its own for at most 250 ms, after which it is taken
+to hold nothing, and `poll` returns `true` when what waited is in. Until then it is drawn
+with the marks of the text it was before the edit, moved (none, if no text kept shares at
+least half of it). What was read is kept by the paragraph's text: a paragraph is read again
+only when its text changes. At most 256 paragraphs and 1 MiB of text are kept per buffer
+(the half used longest ago goes), and at most 64 wait. Of a paragraph longer than 4,096
+bytes, only the blocks of that size the lines asked for touch are read, with one before and
+one after: emphasis that opens further away is not seen. After `finish_now` paragraphs are
+read where they are asked for (250 ms each at most), so that a host that draws one frame
+has them.
+
 ## 5. State and persistence
 
 In memory, per buffer with a language: the tree, stale flag, generation, slow flag, last
@@ -610,7 +652,7 @@ Test paths are `FILE::test`.
 | R1 | `syntax/src/language.rs::names_round_trip` |
 | R2 | `syntax/src/language.rs::files_choose_their_language` (extensions and names; not every row, not case) |
 | R3 | unchecked (a property of the build) |
-| R4 | `syntax/src/highlight.rs::every_query_compiles`; the fixtures `syntax/src/tests.rs::{rust, nix, agda, lean, typst, latex, elisp, markdown, racket_and_scheme, toml_json_bash_python_yaml, javascript_and_jsx, typescript_and_tsx, go, c_and_cpp, html_css_lua}` |
+| R4 | `syntax/src/highlight.rs::every_query_compiles`; the fixtures `syntax/src/tests.rs::{rust, nix, agda, lean, typst, latex, elisp, markdown, racket_and_scheme, toml_json_bash_python_yaml, javascript_and_jsx, typescript_and_tsx, go, c_and_cpp, html_css_lua, lamd, antt}` |
 | R5 | `syntax/src/highlight.rs::the_faces_are_the_twenty_named_in_order` |
 | R6 | `syntax/src/highlight.rs::capture_names_fall_back_to_their_family` |
 | R7 | `syntax/src/highlight.rs::every_query_compiles` (compiles; "at most once" unchecked) |
@@ -640,7 +682,7 @@ Test paths are `FILE::test`.
 | R31 | `syntax/src/crumbs.rs::each_crumb_starts_where_its_definition_does` |
 | R32 | `core/tests/emacs_pieces.rs::files_get_their_languages_modes_with_parents_and_the_mode_line_is_unchanged` (visit); write to a new name, move and the hook's order unchecked |
 | R33 | `core/src/major_mode.rs::modes_are_named_as_emacs_names_them`, `core/src/major_mode.rs::files_get_the_modes_of_their_languages`, `core/tests/emacs_pieces.rs::files_get_their_languages_modes_with_parents_and_the_mode_line_is_unchanged` |
-| R34 | `core/tests/emacs_pieces.rs::a_mode_derives_its_language_layers_and_hooks_from_its_parents`, `::auto_mode_ignores_backup_suffixes_and_tries_again_ignoring_case` (the second try ignoring case); skipping an unusable mode and order among entries unchecked |
+| R34 | `core/tests/emacs_pieces.rs::a_mode_derives_its_language_layers_and_hooks_from_its_parents`, `::auto_mode_ignores_backup_suffixes_and_tries_again_ignoring_case` (the second try ignoring case), `core/tests/use_package.rs::a_file_of_a_lazy_major_mode_loads_its_package_and_gets_the_mode` (a stub wins); skipping an unusable mode and order among entries unchecked |
 | R35 | `core/src/major_mode.rs::files_get_the_modes_of_their_languages`, `core/tests/emacs_pieces.rs::a_literate_agda_file_is_in_agda2_mode_and_highlighted_as_its_text`, `::auto_mode_ignores_backup_suffixes_and_tries_again_ignoring_case` (`MAIN.RS`); step 4 unchecked |
 | R36 | `core/tests/emacs_pieces.rs::a_literate_agda_file_is_in_agda2_mode_and_highlighted_as_its_text`, `core/tests/emacs_pieces.rs::a_mode_derives_its_language_layers_and_hooks_from_its_parents` |
 | R37 | `core/tests/emacs_pieces.rs::auto_mode_alist_takes_pairs_of_a_regexp_and_a_mode` |
@@ -665,6 +707,9 @@ Test paths are `FILE::test`.
 | R55 | `syntax/src/syntax.rs::job_tests::a_job_keeps_at_most_the_bound_of_edits_and_is_let_go_past_it` |
 | R56 | unchecked |
 | R57 | `core/src/syntax.rs::tests::a_buffer_past_64_mib_is_plain_text` |
+| R58 | `core/tests/use_package.rs::a_file_of_a_lazy_major_mode_loads_its_package_and_gets_the_mode`; the 16 cap and the failure message unchecked |
+| R59 | `syntax/src/tests.rs::markdown_text_shows_its_emphasis`, `syntax/src/tests.rs::markdown_text_in_lists_quotes_and_tables` (seen failing first: the `>` of the next line was `strong`), `syntax/src/tests.rs::markdown_emphasis_follows_typing`, `syntax/src/tests.rs::latex` |
+| R60 | `syntax/src/tests.rs::text_slow_to_read_never_holds_the_frame`, `syntax/src/tests.rs::markdown_text_is_read_only_near_the_lines_asked_for`, `syntax/src/inline.rs::marks_move_with_an_edit`, `syntax/src/inline.rs::what_is_kept_is_bounded` |
 
 Unchecked in full: R3, R12, R15, R17, R19, R20, R23, R39, R44, R52, R53 to R56; in part: R2, R7,
 R8, R14, R21, R29, R30, R32, R34, R35, R40, R47, R51.

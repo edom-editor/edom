@@ -72,6 +72,50 @@ fn exit_of(child: &mut Child) -> Option<i32> {
     None
 }
 
+// spec: platform/terminals#R156
+#[test]
+fn ctrl_g_round_trips_the_pending_zsh_command_without_submitting_it() {
+    use petra::edom_core::TerminalEditor;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = dir("zle");
+    let socket = dir.join("s");
+    let (mut ed, woken) = editor(&socket);
+    let shell = dir.join("zsh");
+    // Use the real zsh and Edom shim, with the test's .zshrc as the user's startup file.
+    std::fs::write(
+        &shell,
+        "#!/bin/sh\nexport EDOM_USER_ZDOTDIR=\"$(dirname \"$0\")\"\nexec /bin/zsh \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::write(dir.join(".zshrc"), "PS1='test-prompt> '\nbindkey -e\n").unwrap();
+    ed.set_terminal_shell(shell.to_str().unwrap());
+    ed.set_terminal_editor(Some(TerminalEditor {
+        client: env!("CARGO_BIN_EXE_edom-edit").into(),
+        socket,
+        zsh_shim: Some(dir.join("shim")),
+    }));
+    ed.run_command("terminal", None);
+    let terminal = ed.current_buffer();
+    assert!(until(&mut ed, &woken, |ed| ed
+        .text()
+        .contains("test-prompt>")));
+    key(&mut ed, "e c h o SPC o n e C-g");
+    let editing = |ed: &Editor| ed.is_edit_client_buffer(ed.current_buffer());
+    assert!(until(&mut ed, &woken, editing));
+    assert_eq!(ed.text().trim_end(), "echo one");
+    key(&mut ed, "A SPC t w o ESC Z Z");
+    assert_eq!(ed.current_buffer(), terminal);
+    key(&mut ed, "C-g");
+    assert!(until(&mut ed, &woken, editing));
+    assert_eq!(ed.text().trim_end(), "echo one two");
+    key(&mut ed, "d d Z Q");
+    assert_eq!(ed.current_buffer(), terminal);
+    ed.remove_buffer(terminal).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 // spec: platform/remote-control#R66, platform/remote-control#R67, platform/remote-control#R68
 // spec: platform/remote-control#R69, platform/remote-control#R75
 #[test]

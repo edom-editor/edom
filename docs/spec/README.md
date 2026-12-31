@@ -78,6 +78,7 @@ The index is kept by area; each entry is one file.
 ### Shell
 
 - [shell/app.md](shell/app.md): the macOS app: start, flags, input, panics, safe mode, quitting, the bundle, one instance.
+- [shell/film.md](shell/film.md): films of scripted runs (`film`, `pace`, `caption`, `size`) and the demo made of them (`just demo`).
 
 ### Web
 

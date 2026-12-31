@@ -18,6 +18,9 @@ petra.workspace = true
 edom-dist.workspace = true
 # Window and input.
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+# PNG files for a scripted run's film (decision 0204): already built for vello, which
+# depends on it.
+png = "0.18"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The system web view, for pages the built-in renderer cannot show (decision 0013).

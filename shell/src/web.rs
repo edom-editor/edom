@@ -139,6 +139,7 @@ fn command_buffer(command: &WebCommand) -> Option<BufferId> {
             _ => None,
         },
         WebCommand::FetchSiteData { .. }
+        | WebCommand::OpenExternally { .. }
         | WebCommand::ClearSiteData { .. }
         | WebCommand::SetRuleLists { .. }
         | WebCommand::Answer { .. }
@@ -504,6 +505,7 @@ impl WebHost {
                         // the owner leaves `web-private-lockdown` on.
                         self.views
                             .set_private_lockdown(engine.editor().web_private_lockdown());
+                        self.views.set_fullscreen(engine.editor().web_fullscreen());
                         self.views.create(buffer, &profile, prelude);
                     }
                     self.live.insert(buffer);
@@ -605,6 +607,13 @@ impl WebHost {
                 }
                 WebCommand::CapturePdf { buffer, on } => self.views.set_capture_pdf(buffer, on),
                 WebCommand::OpenPdf { buffer, url } => self.views.open_pdf(buffer, &url),
+                WebCommand::OpenExternally { url, application } => {
+                    if let Err(why) = edom_webview::open_in_application(&url, &application) {
+                        engine
+                            .editor_mut()
+                            .set_message(format!("Not opened in another browser: {why}"));
+                    }
+                }
             }
         }
 
@@ -836,6 +845,8 @@ impl WebHost {
                     *seen = (seen.0 + 1, seen.1.max(per_mille));
                     engine.web_event(view, WebEvent::Progress(per_mille));
                 }
+                // Nothing for the editor: the views are placed again after this.
+                Event::Fullscreen { .. } => {}
                 Event::Security {
                     view,
                     only_secure,
@@ -874,6 +885,8 @@ impl WebHost {
                     main_frame,
                     question,
                 } => {
+                    // The question is asked in edom's window, which the page covers.
+                    self.views.leave_fullscreen(view);
                     let question = match question {
                         Question::Media { camera, microphone } => {
                             WebQuestion::Media { camera, microphone }

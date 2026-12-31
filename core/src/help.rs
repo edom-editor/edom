@@ -778,7 +778,7 @@ impl Editor {
         let width = rows.iter().map(|r| r.0.chars().count()).max().unwrap_or(0);
         let mut text = String::from(
             "Settings: RET sets one for this session, w copies its (setopt ...) form, g lists \
-             again. Nothing here is written to a file.\n",
+             again. Nothing here is written to a file. Anywhere: M-x customize-set-variable.\n",
         );
         let mut lines = vec![None];
         let mut group: Option<Option<String>> = None;
@@ -822,11 +822,110 @@ impl Editor {
 
     fn settings_list_edit(&mut self, buffer: BufferId) -> Result<(), WireError> {
         let name = self.setting_at_point(buffer)?;
-        let (package, key) = self.split_setting_name(&name);
+        self.edit_setting(name)
+    }
+
+    /// The spec of setting `name` (a core setting, or `PACKAGE-KEY`) and where it is kept:
+    /// (package, key, spec).
+    fn setting_named(&self, name: &str) -> Result<(String, String, SettingSpec), WireError> {
+        let (package, key) = self.split_setting_name(name);
         let (package, key) = (package.to_owned(), key.to_owned());
         let spec = self
             .package_setting_spec(&package, &key)
-            .ok_or_else(|| WireError::new(BAD_INPUT, format!("no setting {name}")))?;
+            .ok_or_else(|| WireError::new(BAD_INPUT, format!("No setting {name}")))?;
+        Ok((package, key, spec))
+    }
+
+    /// Set setting `name` to `value` for this session, as a command, and say so.
+    fn set_setting_for_session(&mut self, name: &str, value: Value) -> Result<(), WireError> {
+        let (package, key, _) = self.setting_named(name)?;
+        self.package_set_at(&package, &key, value, None)?;
+        let now = self
+            .package_setting(&package, &key)
+            .unwrap_or_else(Value::nil);
+        self.set_message(format!("{name} is {} for this session", shown(&now)));
+        if let Some(list) = self.help.settings {
+            self.fill_settings_list(list);
+        }
+        Ok(())
+    }
+
+    /// Every setting's name, for a prompt: the settings *Settings* lists, each annotated
+    /// with its value and the first line of what it is for.
+    fn setting_name_candidates(&self) -> Vec<Candidate> {
+        self.all_settings()
+            .into_iter()
+            .map(|(name, _, spec, value)| {
+                let doc = spec.doc.lines().next().unwrap_or("");
+                Candidate::annotated(name, format!("= {}    {doc}", shown(&value)))
+            })
+            .collect()
+    }
+
+    /// Read a setting's name with completion, then run `command` with it.
+    fn read_setting_name(&mut self, prompt: &str, command: &'static str) -> Result<(), WireError> {
+        let candidates = self.setting_name_candidates();
+        self.prompt(
+            Prompt::call(prompt, move |_, text| {
+                Ok(AfterPrompt::Run {
+                    command: command.to_owned(),
+                    prefix_arg: None,
+                    args: vec![Value::Str(text.trim().to_owned())],
+                })
+            })
+            .candidates(candidates)
+            .category(crate::minibuffer::Category::Variables)
+            .history("customize-variable")
+            .require_match(true),
+        )
+    }
+
+    /// `customize-set-variable`: with a name and a value, set it; with a name, read the
+    /// value; with nothing, read the name first.
+    fn customize_set_variable(&mut self, args: &[Value]) -> Result<(), WireError> {
+        match args {
+            [] => self.read_setting_name("Set setting: ", "customize-set-variable"),
+            [Value::Str(name)] => self.edit_setting(name.clone()),
+            [Value::Str(name), value] => self.set_setting_for_session(name, value.clone()),
+            _ => Err(WireError::new(
+                BAD_INPUT,
+                "customize-set-variable takes a setting's name and, optionally, a value",
+            )),
+        }
+    }
+
+    /// `customize-variable`: show *Settings* with point on setting `name`'s line, or read
+    /// the name first.
+    fn customize_variable(&mut self, args: &[Value]) -> Result<(), WireError> {
+        let name = match args {
+            [] => return self.read_setting_name("Customize setting: ", "customize-variable"),
+            [Value::Str(name)] => name.clone(),
+            _ => {
+                return Err(WireError::new(
+                    BAD_INPUT,
+                    "customize-variable takes a setting's name",
+                ))
+            }
+        };
+        self.setting_named(&name)?;
+        self.list_settings()?;
+        let list = self.help.settings.expect("list-settings made *Settings*");
+        let line = self
+            .help
+            .settings_lines
+            .iter()
+            .position(|l| l.as_deref() == Some(name.as_str()));
+        if let (Some(line), Some(buf)) = (line, self.buffer(list)) {
+            let at = buf.line_start(line);
+            self.set_point(list, at)?;
+        }
+        Ok(())
+    }
+
+    /// Read a new value for setting `name`, checked against its type, and set it for this
+    /// session: the choices for a boolean or a choice, else its value now to edit.
+    fn edit_setting(&mut self, name: String) -> Result<(), WireError> {
+        let (package, key, spec) = self.setting_named(&name)?;
         let value = self
             .package_setting(&package, &key)
             .unwrap_or_else(Value::nil);
@@ -838,15 +937,7 @@ impl Editor {
         let prompt = Prompt::call(
             format!("Set {name} ({}): ", spec.kind.type_name()),
             move |ed, text| {
-                let value = read_value(text);
-                ed.package_set_at(&package, &key, value.clone(), None)?;
-                let now = ed
-                    .package_setting(&package, &key)
-                    .unwrap_or_else(Value::nil);
-                ed.set_message(format!("{name} is {} for this session", shown(&now)));
-                if let Some(list) = ed.help.settings {
-                    ed.fill_settings_list(list);
-                }
+                ed.set_setting_for_session(&name, read_value(text))?;
                 Ok(AfterPrompt::Done)
             },
         );
@@ -1309,6 +1400,52 @@ pub(crate) fn install(ed: &mut Editor) {
         )
         .run(|ed, _| ed.list_settings()),
     );
+    ed.define_command(
+        Command::new(
+            "customize",
+            Local,
+            "Show *Settings*, every setting with its value (Emacs's customize; the same as \
+             list-settings).",
+            here!(),
+        )
+        .run(|ed, _| ed.list_settings()),
+    );
+    for (name, doc) in [
+        (
+            "customize-set-variable",
+            "Set a setting for this session: read its name, with completion over every \
+             setting and its value, then its new value (the choices of a boolean or a choice, \
+             else the value now to edit), checked against its type, as Emacs's \
+             customize-set-variable. Nothing is written to a file; w in *Settings* copies the \
+             (setopt NAME VALUE) form for the init files. Arguments: the name, and the value.",
+        ),
+        (
+            "set-variable",
+            "Set a setting for this session, as customize-set-variable does (Emacs's \
+             set-variable). Arguments: the name, and the value.",
+        ),
+    ] {
+        ed.define_command(
+            Command::new(name, Local, doc, here!())
+                .run(|ed, inv| ed.customize_set_variable(&inv.args)),
+        );
+    }
+    for (name, doc) in [
+        (
+            "customize-variable",
+            "Read a setting's name, with completion, and show *Settings* at its line, where \
+             RET sets it (Emacs's customize-variable). Argument: the name.",
+        ),
+        (
+            "customize-option",
+            "Show *Settings* at a setting's line, as customize-variable does (Emacs's \
+             customize-option). Argument: the name.",
+        ),
+    ] {
+        ed.define_command(
+            Command::new(name, Local, doc, here!()).run(|ed, inv| ed.customize_variable(&inv.args)),
+        );
+    }
     ed.define_command(
         Command::new(
             "settings-list-set",

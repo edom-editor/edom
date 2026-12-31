@@ -108,8 +108,10 @@ fn lean() {
 fn typst() {
     let r = runs(
         Language::Typst,
-        "= Heading\n// note\n#let x = 1\n#text(\"a\")[*bold*]\n",
+        "= Heading\n// note\n#let x = 1\n#text(\"a\")[*bold*]\nsome _slanted_ text\n",
     );
+    has_within(&r, "bold", Face::Strong);
+    has_within(&r, "slanted", Face::Emphasis);
     has_within(&r, "Heading", Face::Heading);
     has(&r, "// note", Face::Comment);
     has(&r, "#let", Face::Keyword);
@@ -130,6 +132,15 @@ fn latex() {
     has_within(&r, "Intro", Face::Heading);
     has(&r, "proof", Face::Type);
     has(&r, "\\emph", Face::Function);
+    has_within(&r, "y", Face::Emphasis);
+    let b = runs(
+        Language::Latex,
+        "a \\textbf{strong} and \\texttt{code} but \\foo{plain}\n",
+    );
+    has(&b, "strong", Face::Strong);
+    has(&b, "code", Face::Raw);
+    has(&b, "\\textbf", Face::Function);
+    assert!(b.iter().all(|(t, _)| !t.contains("plain")), "{b:?}");
 }
 
 // spec: engine/syntax#R4
@@ -152,6 +163,134 @@ fn markdown() {
         "# Title\n\nSome text.\n\n```rust\nfn x() {}\n```\n",
     );
     has_within(&r, "Title", Face::Heading);
+    has_within(&r, "fn x() {}", Face::Raw);
+}
+
+/// What the text will be shows while it is written: bold, italic, code, links, struck out.
+// spec: engine/syntax#R59
+#[test]
+fn markdown_text_shows_its_emphasis() {
+    let r = runs(
+        Language::Markdown,
+        "# A *new* title\n\nSome *italic* and _slanted_, **bold** and __strong__ text, `code`,\n\
+         [a link](https://example.org), ~~gone~~ and a \\* star.\n",
+    );
+    has_within(&r, "title", Face::Heading);
+    has(&r, "new", Face::Emphasis);
+    has(&r, "italic", Face::Emphasis);
+    has(&r, "slanted", Face::Emphasis);
+    has(&r, "bold", Face::Strong);
+    has(&r, "strong", Face::Strong);
+    has(&r, "**", Face::Punctuation);
+    has(&r, "code", Face::Raw);
+    has(&r, "a link", Face::Link);
+    has(&r, "https://example.org", Face::Link);
+    has_within(&r, "gone", Face::Comment);
+    has(&r, "\\*", Face::Escape);
+    assert!(
+        r.iter().all(|(text, _)| !text.contains("Some")),
+        "plain text has no face: {r:?}"
+    );
+}
+
+/// Text in lists, quotes and tables is text too; emphasis goes over a line's end inside
+/// them, and the quote's mark at the start of the next line stays the quote's.
+// spec: engine/syntax#R59
+#[test]
+fn markdown_text_in_lists_quotes_and_tables() {
+    let r = runs(
+        Language::Markdown,
+        "- one **two**\n  - *deep*\n\n> quoted **over\n> lines** here\n\n| a | b |\n|---|---|\n| **c** | `d` |\n",
+    );
+    has(&r, "two", Face::Strong);
+    has(&r, "deep", Face::Emphasis);
+    has(&r, "over", Face::Strong);
+    has(&r, "lines", Face::Strong);
+    has_within(&r, ">", Face::Punctuation);
+    has(&r, "c", Face::Strong);
+    has(&r, "d", Face::Raw);
+    // Code is not text: nothing in a block is emphasised.
+    let code = runs(Language::Markdown, "```\na **b** c\n```\n");
+    assert!(code.iter().all(|(_, f)| *f != Face::Strong), "{code:?}");
+}
+
+/// The marks typed one at a time: bold as soon as it is closed, in the tree edited in step.
+// spec: engine/syntax#R59
+#[test]
+fn markdown_emphasis_follows_typing() {
+    let mut rope = Rope::from_str("Some text\n");
+    let mut syntax = Syntax::new(Language::Markdown);
+    syntax.finish_now(&rope);
+    for (pos, typed) in [(5, "*"), (6, "*"), (11, "*"), (12, "*")] {
+        assert!(runs_of(&syntax, &rope)
+            .iter()
+            .all(|(_, f)| *f != Face::Strong));
+        rope.insert(pos, typed);
+        syntax.inserted(&rope, pos, 1);
+        syntax.finish_now(&rope);
+    }
+    assert_eq!(rope.to_string(), "Some **text**\n");
+    has(&runs_of(&syntax, &rope), "text", Face::Strong);
+}
+
+/// A paragraph longer than what is read round the lines asked for, and text made to be slow
+/// to read: every line still gets an answer, soon, and characters of several bytes at the
+/// edges of what is read are not cut.
+// spec: engine/syntax#R60, engine/syntax#R56
+#[test]
+fn markdown_text_is_read_only_near_the_lines_asked_for() {
+    let long = "Zażółć *gęślą* jaźń — ünïcode\n".repeat(2000);
+    let rope = Rope::from_str(&long);
+    let mut syntax = Syntax::new(Language::Markdown);
+    syntax.finish_now(&rope);
+    for first in [0, 997, 1960] {
+        let spans = syntax.highlight_lines(&rope, first..first + 40);
+        for (i, line) in spans.iter().enumerate() {
+            assert!(
+                line.iter().any(|s| s.face == Face::Emphasis),
+                "line {} of {line:?}",
+                first + i
+            );
+        }
+    }
+}
+
+/// Text made to be slow to read (nested emphasis that never closes) goes to a thread: the
+/// lines are answered within the frame's time, and once the thread is done, it is asked for
+/// no more and everything else on the screen has its faces.
+// spec: engine/syntax#R60
+#[test]
+fn text_slow_to_read_never_holds_the_frame() {
+    let mut text = String::from("Fine *before*.\n\n");
+    for hostile in ["*a _b ", "[", "**a *b ", "`", "<a ", "![["] {
+        text += &format!("{}\n\n", format!("{}\n", hostile.repeat(40)).repeat(20));
+    }
+    text += "Fine **after**.\n";
+    let rope = Rope::from_str(&text);
+    let lines = rope.len_lines();
+    let mut syntax = Syntax::new(Language::Markdown);
+    syntax.finish_now(&rope);
+    let (send, woken) = std::sync::mpsc::channel();
+    let waker: crate::Waker = std::sync::Arc::new(move || {
+        let _ = send.send(());
+    });
+    syntax.update(&rope, Duration::from_millis(2), Some(&waker));
+    let started = std::time::Instant::now();
+    let mut spans = syntax.highlight_lines(&rope, 0..lines);
+    let took = started.elapsed();
+    eprintln!("the first call took {took:?}");
+    if std::env::var_os("EDOM_TIMING").is_some() {
+        assert!(took < Duration::from_millis(20), "{took:?}");
+    }
+    while syntax.is_parsing() {
+        woken
+            .recv_timeout(Duration::from_secs(60))
+            .expect("the thread says when it is done");
+        assert!(syntax.poll(), "what it read is news");
+        spans = syntax.highlight_lines(&rope, 0..lines);
+    }
+    assert!(spans[0].iter().any(|s| s.face == Face::Emphasis));
+    assert!(spans[lines - 2].iter().any(|s| s.face == Face::Strong));
 }
 
 // spec: engine/syntax#R4
@@ -314,6 +453,45 @@ fn html_css_lua() {
     has(&l, "f", Face::Function);
     has(&l, "1", Face::Number);
     has_within(&l, "\"s\"", Face::String);
+}
+
+// spec: engine/syntax#R4
+#[test]
+fn lamd() {
+    let l = runs(
+        Language::Lamd,
+        "-- Figure 5\ndata Trace : (s : Fin 3) → L where\n  stop : ↑(Trace 2)\n\
+         f : ↑('a' ⊗ 'b' ⊸ Trace 0)\nf (a , b) = inl (a , b)\n",
+    );
+    has(&l, "-- Figure 5", Face::Comment);
+    has(&l, "data", Face::Keyword);
+    has(&l, "where", Face::Keyword);
+    has(&l, "Trace", Face::Type);
+    has(&l, "stop", Face::Type);
+    has(&l, "3", Face::Number);
+    has(&l, "'a'", Face::String);
+    has(&l, "⊗", Face::Operator);
+    has(&l, "f", Face::Function);
+    has(&l, "inl", Face::Type);
+}
+
+// spec: engine/syntax#R4
+#[test]
+fn antt() {
+    let l = runs(
+        Language::Antt,
+        "-- addition\ndata ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n\
+         plus : ℕ → ℕ → ℕ\nplus zero m = m\nplus (suc n) m = suc (plus n m)\n",
+    );
+    has(&l, "-- addition", Face::Comment);
+    has(&l, "data", Face::Keyword);
+    has(&l, "Type", Face::Keyword);
+    has(&l, "where", Face::Keyword);
+    has(&l, "ℕ", Face::Type);
+    has(&l, "0", Face::Number);
+    has(&l, "zero", Face::Function);
+    has(&l, "plus", Face::Function);
+    has(&l, "→", Face::Operator);
 }
 
 // spec: engine/syntax#R24
@@ -522,13 +700,20 @@ fn a_lines_spans_do_not_depend_on_the_range_asked_for() {
         let tree = syntax.tree().expect("parsed").clone();
         let highlights = crate::highlight::highlights(language).expect("the query");
         let lines = rope.len_lines();
-        let all = crate::highlight::highlight_lines(highlights, &tree, &rope, 0..lines);
+        let paragraphs = crate::inline::Paragraphs::default();
+        let reading = crate::inline::Reading::waiting(&paragraphs);
+        let all = crate::highlight::highlight_lines(highlights, &tree, &rope, 0..lines, &reading);
         let mut start = 0;
         while start < lines {
             for len in [1, 7, 52, 61] {
                 let range = start..(start + len).min(lines);
-                let part =
-                    crate::highlight::highlight_lines(highlights, &tree, &rope, range.clone());
+                let part = crate::highlight::highlight_lines(
+                    highlights,
+                    &tree,
+                    &rope,
+                    range.clone(),
+                    &reading,
+                );
                 assert_eq!(
                     part,
                     all[range.clone()].to_vec(),
@@ -552,7 +737,9 @@ fn the_highlight_cache_spliced_while_scrolling_matches_a_full_query() {
     // Not through the cache, which would then hold every line.
     let tree = doc.syntax.tree().expect("parsed");
     let highlights = crate::highlight::highlights(Language::Rust).expect("the query");
-    let all = crate::highlight::highlight_lines(highlights, tree, &doc.rope, 0..lines);
+    let paragraphs = crate::inline::Paragraphs::default();
+    let reading = crate::inline::Reading::waiting(&paragraphs);
+    let all = crate::highlight::highlight_lines(highlights, tree, &doc.rope, 0..lines, &reading);
     let mut ranges = Vec::new();
     for top in (200..320).chain((150..260).rev()) {
         ranges.push(top..top + 52);

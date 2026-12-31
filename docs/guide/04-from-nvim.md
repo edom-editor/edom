@@ -209,6 +209,10 @@ evil's motions, and operators edit the shell's command line. `terminal-new`, `te
 `terminal-switch` picks one. Terminals keep running when edom quits and are attached again
 at the next start. Inside one, `EDITOR` is `edom-edit`, so `git commit` opens its message in
 an edom buffer: `C-c C-c` (or `ZZ`) finishes it, `C-c C-k` (or `ZQ`) cancels.
+At a local zsh prompt, `C-g` opens the pending command in an editable buffer.
+Finishing the edit returns the draft to the prompt. Press Return there to run it.
+In terminal normal state, `j` and `k` move through scrollback. At either edge of
+a fullscreen program they scroll it using the same events as the wheel.
 
 ## Plugins and what takes their place
 

@@ -467,14 +467,12 @@ impl Editor {
         buffer: BufferId,
         question: &str,
         mode: Mode,
-        initial: String,
     ) -> Result<(), WireError> {
         let typed = mode.typed();
         let mut prompt = Prompt::call(question, |ed, answer| ed.url_prompt_finish(answer))
             .require_match(!typed)
             .dynamic()
-            .category(Category::Urls)
-            .initial_input(initial.clone());
+            .category(Category::Urls);
         if !typed {
             prompt = prompt.layer(HISTORY_PICKER_LAYER);
         }
@@ -497,7 +495,7 @@ impl Editor {
             rules: rules.clone(),
             files: self.broker.files().clone(),
         };
-        let job = Job::start(sources, &initial, self.broker.waker());
+        let job = Job::start(sources, "", self.broker.waker());
         self.browsing.prompt = Some(UrlPrompt {
             serial,
             mode,
@@ -509,7 +507,7 @@ impl Editor {
             chosen: None,
             accepted: false,
         });
-        self.url_prompt_show_typed(&initial, true);
+        self.url_prompt_show_typed("", true);
         Ok(())
     }
 
@@ -799,18 +797,17 @@ impl Editor {
             true => ("Forget page: ", Mode::Forget),
             false => ("Page from history: ", Mode::History),
         };
-        self.url_prompt_open(buffer, question, mode, String::new())
+        self.url_prompt_open(buffer, question, mode)
     }
 
-    /// `browse-url`'s prompt from `buffer`, starting with `initial`.
+    /// An empty location prompt, with candidates from the profile of `buffer`.
     pub(crate) fn browse_url_prompt(
         &mut self,
         buffer: BufferId,
         question: &str,
         new_buffer: bool,
-        initial: String,
     ) -> Result<(), WireError> {
-        self.url_prompt_open(buffer, question, Mode::Browse { new_buffer }, initial)
+        self.url_prompt_open(buffer, question, Mode::Browse { new_buffer })
     }
 }
 

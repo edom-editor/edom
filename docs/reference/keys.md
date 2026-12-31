@@ -144,6 +144,7 @@ are the user's: edom binds none (decision 0146), and the leader map is under `C-
 | `C-n` | `global` | `next-line` | Move point down one line, keeping its column. |
 | `C-p` | `global` | `previous-line` | Move point up one line, keeping its column. |
 | `C-r` | `global` | `search-backward` | Read a string in the minibuffer and move to its previous occurrence before point, wrapping around. |
+| `C-s-f` | `global` | `toggle-frame-fullscreen` | Take the focused frame into the system's full screen, a Space of its own, or out of it, as the green button does. |
 | `C-s` | `global` | `search-forward` | Read a string in the minibuffer and move to its next occurrence after point, wrapping around. |
 | `C-u` | `global` | `universal-argument` | Begin a prefix argument for the next command: C-u alone means 4, each further C-u multiplies by 4, and digits or - typed after it give the number. |
 | `C-v` | `global` | `scroll-up-command` | Scroll the view forward by a screenful, or by the prefix argument in lines. |
@@ -230,6 +231,7 @@ are the user's: edom binds none (decision 0146), and the leader map is under `C-
 | `C-x (` | `global` | `kmacro-start-macro` | Record a keyboard macro until C-x ) or F4; with C-u, play the last macro and append to it; with a number, start the counter there. |
 | `C-x C-k s` | `global` | `kmacro-start-macro` | As C-x (. |
 | `<f3>` | `global` | `kmacro-start-macro-or-insert-counter` | Record a keyboard macro; while one is recorded or played, insert the macro counter and add 1 to it. |
+| `<f11>` | `global` | `toggle-frame-fullscreen` | Take the focused frame into the system's full screen, a Space of its own, or out of it, as the green button does. |
 | `C-x )` | `global` | `kmacro-end-macro` | End the keyboard macro being recorded; with a count N, play it N - 1 times more (0: until it stops). |
 | `<f4>` | `global` | `kmacro-end-or-call-macro` | End the keyboard macro being recorded, or play the last one a count times. |
 | `C-x e` | `global` | `kmacro-end-and-call-macro` | End the macro being recorded, then play the last one a count times; e right after plays it again. |
@@ -680,7 +682,7 @@ In a terminal's normal state (the scrollback):
 | `i` | `terminal` | `terminal-insert` | Give the keyboard back to the terminal's program. |
 | `p` | `terminal` | `terminal-paste-after` | Paste the last kill into the shell's input after point (the shell's cursor is moved there first when point is on the input line), staying in normal state. |
 | `u` | `terminal` | `terminal-undo` | Undo in the shell's line editor: sends C-_ (readline's and zsh's undo). |
-| `ESC` | `terminal` | `terminal-normal-escape` | ESC in a terminal's normal state: with a count, cancel it as evil's ESC does; otherwise, while a full-screen program or one of set-terminal-escape-programs (Claude Code, OpenCode) runs, send ESC to it, so that ESC ESC from insert state interrupts Claude Code. |
+| `ESC` | `terminal` | `terminal-normal-escape` | ESC in a terminal's normal state: with a count, cancel it as evil's ESC does; otherwise, while a full-screen program or one of terminal-escape-programs (such as Claude Code) runs, send ESC to it, so that ESC ESC from insert state interrupts Claude Code. |
 | `C-j` | `terminal` | `terminal-next-prompt` | Move to the next shell prompt (count times): a row the shell marked as a prompt (OSC 133), or a line that starts with > or ❯ (Claude Code, Pure). |
 | `C-k` | `terminal` | `terminal-previous-prompt` | Move to the previous shell prompt (count times): a row the shell marked as a prompt (OSC 133), or a line that starts with > or ❯ (Claude Code, Pure). |
 | `C-n` | `terminal` | `terminal-next-prompt` | Move to the next shell prompt (count times): a row the shell marked as a prompt (OSC 133), or a line that starts with > or ❯ (Claude Code, Pure). |
@@ -690,7 +692,7 @@ In its insert state, keys go to the program unless bound here:
 
 | Key | Where | Command | What |
 |---|---|---|---|
-| `ESC` | `terminal-insert` | `terminal-escape` | ESC in a terminal: while a full-screen program runs on the alternate screen (vim, less) it goes to the program; otherwise, and always for the programs of set-terminal-escape-programs (Claude Code, OpenCode), it leaves insert state for the scrollback, where ESC goes to such a program. |
+| `ESC` | `terminal-insert` | `terminal-escape` | ESC in a terminal: while a full-screen program runs on the alternate screen (vim, less) it goes to the program; otherwise, and always for the programs of terminal-escape-programs (such as Claude Code), it leaves insert state for the scrollback, where ESC goes to such a program. |
 | `S-RET` | `terminal-insert` | `terminal-send-newline` | Send a literal newline (C-j) to the terminal's program: a new line in a multi-line prompt (OpenCode, Claude Code) without submitting it. |
 | `s-c` | `terminal-insert` | `copy-selection` | Copy what is selected (the visual selection, of any kind) to the kill ring and the system clipboard, and leave visual state, as y does (Command-C). |
 | `s-v` | `terminal-insert` | `terminal-paste` | Paste the last kill into the terminal's program, bracketed if the program asked for bracketed paste, and give it the keyboard. |

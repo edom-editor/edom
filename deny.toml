@@ -40,6 +40,8 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# The organisation's own repositories, each pinned by `rev` (SYN-0010: tree-sitter-lamd).
+allow-org = { github = ["edom-editor"] }
 
 [advisories]
 version = 2

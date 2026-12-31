@@ -360,8 +360,11 @@ A setting is a typed value in the core's registry: the core's own (`font`, `fill
   as the symbol it was set as (decision 0079): after `(setopt theme 'ember)`, `theme` is
   `'ember`, and a list of choices is a list of symbols.
 - `describe-variable` (`C-h v`) shows a setting's type, value, default, buffer value, where it
-  was set and defined, and its docstring, in `*Help*`; `M-x list-settings` is the customize
-  view, editing for the session and copying the `setopt` form for the init file.
+  was set and defined, and its docstring, in `*Help*`; `M-x customize` (or `list-settings`)
+  is the customize view, editing for the session and copying the `setopt` form for the init
+  file. `M-x customize-set-variable` (or `set-variable`) sets one setting for the session
+  from anywhere: its name with completion, then its value; `M-x customize-variable` shows
+  the view at one setting.
 - **Help** (decision 0079): `describe-function` (`C-h f`) describes a command, native or
   Lisp, or a function a control Lisp file defines at top level (its arguments, file and line,
   advice and docstring, a string before the body as in Emacs); `describe-symbol` (`C-h o`)
@@ -822,7 +825,8 @@ The session's own commands (FILES-0017, SHELL-0002, SHELL-0003): `session-restor
   `lean4-mode`, `typst-ts-mode`, `latex-mode`, `emacs-lisp-mode`, `markdown-mode`,
   `racket-mode`, `scheme-mode`, `toml-ts-mode`, `json-ts-mode`, `sh-mode`, `python-mode`,
   `yaml-ts-mode`, `js-ts-mode`, `typescript-ts-mode`, `tsx-ts-mode`, `go-ts-mode`,
-  `c-ts-mode`, `c++-ts-mode`, `html-ts-mode`, `css-ts-mode`, `lua-ts-mode`. The tree-sitter
+  `c-ts-mode`, `c++-ts-mode`, `html-ts-mode`, `css-ts-mode`, `lua-ts-mode`, `lamd-ts-mode`
+  (LambekD, SYN-0010), `antt-ts-mode` (AnTT, SYN-0012). The tree-sitter
   modes of JavaScript, C, C++, HTML and CSS derive from `js-mode`, `c-mode`, `c++-mode`,
   `html-mode` and `css-mode` (from `prog-mode`), as Emacs 30's are `derived-mode-p` of those,
   so a hook or a server named by either reaches them; files get the tree-sitter mode.

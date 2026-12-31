@@ -842,8 +842,9 @@ output (feed a captured session, draw it).
 - **Cursor:** in the shader from a uniform (column, row, width in cells, shape), so moving
   it uploads no row. Block (the cell in the theme's cursor colour, the glyph in the cursor
   text colour), bar, underline, hollow. A window that is not the selected one, or any window
-  while a prompt is open, shows a hollow block, as text windows do. Blinking is not drawn:
-  the engine has no clock of its own (`docs/engine.md`, "Deadlines").
+  while a prompt is open, shows a hollow block, as text windows do. The live cursor blinks
+  with edom's own (`blink-cursor-mode`, spec/engine/rendering#R90): the pane's draw has no
+  cursor in a dark spell. The program's own blink (DECSCUSR) is not followed.
 - **Decorations:** single, double, curly (a sine wave, one period per cell so it joins),
   dotted and dashed (patterns counted across the pane so they run on across cells),
   strikethrough; line thickness about a fourteenth of the font size in whole pixels.
@@ -947,7 +948,8 @@ output (feed a captured session, draw it).
 ## TERM-0019 Not built, or not verified, in the grid pass
 
 - **Not built:** ligatures (cells are shaped alone); Kitty graphics; overline (the snapshot
-  has no field for it, though the library reports it); cursor blinking; underlining of
+  has no field for it, though the library reports it); the blinking a program asks for
+  (DECSCUSR; edom's own `blink-cursor-mode` blinks the cursor); underlining of
   hyperlinks; synthetic bold; glyphs wider than their cells are cut at the cell's edge
   (italic overhang, wide Nerd Font icons); the terminal's own palette changes (OSC 4, 10,
   11) are not read into the snapshot; Powerline symbols (U+E0B0 and on) come from the font.
@@ -1074,8 +1076,8 @@ output (feed a captured session, draw it).
 - **Decision.** The rule looks at which program is in the terminal's foreground:
   - **Insert state, ESC** (`terminal-escape`): to the program while it is on the
     alternate screen, *unless* the foreground program is one of
-    `Editor::set_terminal_escape_programs` (default `TERMINAL_ESCAPE_PROGRAMS`: `claude`,
-    `opencode`); otherwise, and for those, it leaves insert state. vim, less, htop and
+    `Editor::set_terminal_escape_programs` (default `claude`, `opencode`; since TERM-0053 a setting,
+    empty by default); otherwise, and for those, it leaves insert state. vim, less, htop and
     the rest keep their ESC. `C-c C-r` (ESC to the program always) is unchanged.
   - **Normal state, ESC** (`terminal-normal-escape`, new, `terminal/normal`): sends ESC to
     the program when a full-screen program or one of the listed programs runs, so `ESC
@@ -1905,3 +1907,46 @@ the daemon's environment keeps `SHELL` and `LANG` too.*
   `::raw_mode_is_not_a_password_read`,
   `terminal/tests/ptyd.rs::the_daemon_tells_its_client_when_a_password_is_read`,
   `terminal/src/ptyd/wire.rs::tests::secret_is_a_message_of_version_4_only`.
+
+## TERM-0053 The escape programs are the user's setting, empty by default
+
+- **Date:** 2026-12-03
+- **Context:** TERM-0022 built `claude` and `opencode` into the core as the programs whose
+  ESC leaves insert state. Codex behaved differently from Claude Code until it was added,
+  and the owner: "this should probably be a config level thing and not built into edom".
+  Which agents someone runs is their configuration, and the list could only be changed
+  from Rust.
+- **Decision:** the list is the core setting `terminal-escape-programs` (list of strings,
+  `TERMINAL_ESCAPE_PROGRAMS` names it), empty by default; `Editor::set_terminal_escape_programs`
+  sets it. An init file names its programs:
+  `(setopt terminal-escape-programs '("claude" "codex" "opencode"))`. With it empty every
+  full-screen program keeps its ESC, as TERM-0010 had it. The same list still decides
+  which bells mark a terminal as waiting.
+- **Alternatives:** adding `codex` to the built-in list (each new agent would need a
+  release); keeping the defaults and letting a setting extend them (the core would still
+  name particular programs).
+- **Tested:** `core/tests/terminal.rs::escape_leaves_insert_state_for_claude_code_and_reaches_it_from_normal_state`
+  sets the setting from Lisp's name and checks the default is empty.
+
+## TERM-0054 A full-screen program that asks for no cursor shape gets the insert-state bar
+
+- **Date:** 2026-12-11
+- **Context:** the owner saw no change of cursor between normal and insert state in the
+  terminal running Claude Code. Claude Code runs on the alternate screen and never sends
+  DECSCUSR; recorded through libghostty-vt, its cursor is visible and at the caret of its
+  input. edom kept a full-screen program's own shape (so vim's shapes show), and the
+  library reports the default block for a program that asked for nothing, so insert state
+  showed a block, as normal state does.
+- **Decision:** the terminal crate reads the program's bytes for cursor-shape requests
+  (`shape_request.rs`, safe code beside the glue) and marks the grid's cursor
+  `style_asked`; the engine keeps the program's shape only on the alternate screen and only
+  when it asked for one (spec/platform/terminals R177). A default request, a full or soft
+  reset, and entering or leaving the alternate screen forget the request.
+- **Alternatives:** a bar for every program in insert state (vim's normal-mode block would
+  become a bar); setting the library's default shape to a bar (the library reports what it
+  draws, not whether it was asked; and a block asked for would be indistinguishable
+  still); naming programs in a setting, as TERM-0053 does for ESC (a list the owner keeps
+  for something the bytes already say).
+- **Not done:** a terminal reattached from edom-ptyd starts with no request seen, so a
+  program that asked for a shape before the reattach shows the bar until it asks again.
+

@@ -544,9 +544,10 @@ fn browse_url_reads_the_location_in_the_minibuffer() {
     settle(&mut editor);
     assert_eq!(editor.text(), "About this site. home");
 
-    // With evil off the page has eww-like keys; `G` asks again, starting from the URL.
+    // With evil off the page has eww-like keys. `G` opens a fresh location prompt.
     keys(&mut editor, "G");
-    assert_eq!(editor.text(), "http://site.test/about.html");
+    assert_eq!(editor.minibuffer().unwrap().prompt(), "URL: ");
+    assert!(editor.text().is_empty());
     keys(&mut editor, "C-g");
     assert_eq!(keys(&mut editor, "TAB"), ran("next-link"));
     keys(&mut editor, "RET");

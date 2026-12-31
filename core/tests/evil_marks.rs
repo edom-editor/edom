@@ -97,6 +97,29 @@ fn a_mark_is_gone_to_exactly_or_by_its_line() {
     assert!(ed.message().unwrap().ends_with("Mark not set"));
 }
 
+// spec: input/evil#R16
+#[test]
+fn a_jump_to_a_definition_is_on_the_jump_list() {
+    let fs = files();
+    let mut ed = Editor::new();
+    ed.set_file_system(fs.clone());
+    ed.set_evil(true);
+    let a = ed.open_file("/home/me/a.txt").unwrap();
+    feed(&mut ed, "G");
+    feed(&mut ed, "gg");
+    feed(&mut ed, "jw");
+    // A package's jump to a definition, as Agda's and the language server's are made.
+    ed.remember_jump();
+    let b = ed.open_file("/home/me/b.txt").unwrap();
+    ed.set_point(b, 2).unwrap();
+    feed(&mut ed, "<C-o>");
+    assert_eq!(ed.current_buffer(), a);
+    assert_eq!(ed.point(), 16);
+    feed(&mut ed, "<C-i>");
+    assert_eq!(ed.current_buffer(), b);
+    assert_eq!(ed.point(), 2);
+}
+
 // spec: input/evil#R45, input/evil#R47
 #[test]
 fn marks_follow_edits() {

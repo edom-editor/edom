@@ -5,6 +5,7 @@
 
 mod ctl;
 mod edit;
+mod film;
 mod instance;
 mod script_keys;
 mod startup;

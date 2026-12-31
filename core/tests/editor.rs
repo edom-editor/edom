@@ -1107,6 +1107,7 @@ fn commands_are_listed_with_honest_effect_classes() {
                     "init_file.rs",
                     "minibuffer.rs",
                     "savehist.rs",
+                    "blink.rs",
                     "files.rs",
                     "auto_revert.rs",
                     "this_file.rs",

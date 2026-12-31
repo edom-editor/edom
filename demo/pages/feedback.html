@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feedback</title>
+<style>
+  body { font: 18px/1.5 -apple-system, Helvetica, sans-serif; margin: 48px auto; max-width: 760px; color: #222; }
+  h1 { font-weight: 600; }
+  label { display: block; margin-top: 20px; font-weight: 600; }
+  textarea, input { font: inherit; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #999; border-radius: 4px; }
+  textarea { height: 9em; }
+  p.note { color: #666; font-size: 15px; }
+</style>
+</head>
+<body>
+<h1>Feedback</h1>
+<p class="note">A page of the demo. It sends nothing anywhere.</p>
+<!-- No action, and submitting does nothing: the demo never submits it. -->
+<form onsubmit="return false">
+  <label for="comments">Comments</label>
+  <textarea id="comments" name="comments">The editor feels quick.
+Keys work the same in every buffer.</textarea>
+  <label for="name">Name</label>
+  <input id="name" name="name" value="">
+</form>
+</body>
+</html>

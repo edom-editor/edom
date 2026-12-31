@@ -32,6 +32,20 @@
 [(inline_formula) (displayed_equation) (math_environment)] @string.special
 (math_delimiter) @operator
 
+; Bold and emphasised text: the command's argument (its name is a command's, below).
+(generic_command
+  command: (command_name) @function
+  arg: (curly_group) @markup.bold
+  (#any-of? @function "\\textbf"))
+(generic_command
+  command: (command_name) @function
+  arg: (curly_group) @markup.italic
+  (#any-of? @function "\\emph" "\\textit" "\\textsl"))
+(generic_command
+  command: (command_name) @function
+  arg: (curly_group) @markup.raw
+  (#eq? @function "\\texttt"))
+
 ; Any other command.
 (generic_command command: (command_name) @function)
 (command_name) @function

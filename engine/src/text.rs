@@ -31,11 +31,42 @@ use crate::glyphs::{pack, FaceKey, LineGlyph, LineGlyphs, RunFace};
 /// `font-family`, so that the two compare equal.
 pub(crate) const FONT_STACK: &str = "Menlo, \"SF Mono\", Monaco, \"DejaVu Sans Mono\", \"STIX Two Math\", \"Apple Symbols\", monospace";
 
-/// The family list after a family the owner chose: the default stack, for what it lacks.
+/// The family list after the families the owner chose (`font`, its families separated by
+/// commas: `JetBrains Mono, JuliaMono`, each tried for the characters the ones before it
+/// lack), then the default stack for what they all lack.
 pub(crate) fn family_list(family: Option<&str>) -> String {
-    match family {
-        Some(family) => format!("\"{}\", {FONT_STACK}", family.replace(['"', '\\'], "")),
-        None => FONT_STACK.to_owned(),
+    let chosen: Vec<String> = family
+        .unwrap_or("")
+        .split(',')
+        .map(|name| name.replace(['"', '\\'], "").trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    match chosen.is_empty() {
+        true => FONT_STACK.to_owned(),
+        false => format!("{}, {FONT_STACK}", chosen.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod family_list_tests {
+    use super::{family_list, FONT_STACK};
+
+    #[test]
+    fn several_families_are_tried_in_order_before_the_default_stack() {
+        assert_eq!(family_list(None), FONT_STACK);
+        assert_eq!(
+            family_list(Some("JuliaMono")),
+            format!("\"JuliaMono\", {FONT_STACK}")
+        );
+        assert_eq!(
+            family_list(Some("JetBrains Mono, JuliaMono")),
+            format!("\"JetBrains Mono\", \"JuliaMono\", {FONT_STACK}")
+        );
+        assert_eq!(
+            family_list(Some(" , \"x\\")),
+            format!("\"x\", {FONT_STACK}")
+        );
     }
 }
 

@@ -28,6 +28,31 @@ use crate::window::Windows;
 pub const WORKSPACE_ERROR: &str = "workspace-error";
 
 const SCRATCH: &str = "*scratch*";
+
+/// The setting that says what a step to another workspace shows for a moment
+/// (spec/engine/faces-themes.md#R88).
+const WORKSPACE_PREVIEW: &str = "workspace-preview";
+
+/// What `workspace-preview` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspacePreview {
+    /// The workspaces side by side in one row.
+    Row,
+    /// One under the other, in the candidates' rows.
+    List,
+    None,
+}
+
+impl Editor {
+    /// What a step to another workspace shows for a moment.
+    pub fn workspace_preview(&self) -> WorkspacePreview {
+        match self.setting_value(WORKSPACE_PREVIEW) {
+            Some(Value::Str(name)) if name == "list" => WorkspacePreview::List,
+            Some(Value::Str(name)) if name == "none" => WorkspacePreview::None,
+            _ => WorkspacePreview::Row,
+        }
+    }
+}
 const CLOSE_DISCARD: &str = "workspace-close-discard-changes";
 
 /// One workspace. Its id is the id of its container node.
@@ -39,6 +64,8 @@ pub(crate) struct Workspace {
     pub(crate) named: bool,
     /// The buffer shown while the workspace is current.
     pub(crate) current: BufferId,
+    /// The automatic scratch buffer of a newly added workspace.
+    pub(crate) placeholder: Option<BufferId>,
     /// The buffers that have been current here, most recent first.
     pub(crate) recent: Vec<BufferId>,
     /// The workspace's windows. The selected one shows `current`.
@@ -217,6 +244,27 @@ impl Editor {
             .collect()
     }
 
+    /// Show the buffer `steps` places along the current workspace's buffers from the
+    /// current one, in [`Editor::buffer_cycle_in`]'s order, wrapping.
+    pub(crate) fn step_buffer_in_workspace(&mut self, steps: i64) -> Result<(), WireError> {
+        let buffers = self.buffer_cycle_in(self.workspace);
+        let count = i64::try_from(buffers.len()).unwrap_or(i64::MAX);
+        if count < 2 {
+            self.set_message("No other buffer");
+            return Ok(());
+        }
+        let here = buffers
+            .iter()
+            .position(|id| *id == self.current)
+            // Not among them: the first going forward, the last going back.
+            .map_or(if steps > 0 { -1 } else { 0 }, |at| {
+                i64::try_from(at).unwrap_or(0)
+            });
+        let at = (here + steps).rem_euclid(count);
+        let id = buffers[usize::try_from(at).unwrap_or(0)];
+        self.switch_to_buffer(id)
+    }
+
     /// [`Editor::recent_buffers`] for any workspace.
     pub(crate) fn recent_buffers_in(&self, workspace: NodeId) -> Vec<BufferId> {
         let mut ids = self
@@ -255,6 +303,7 @@ impl Editor {
             id,
             named: false,
             current: scratch,
+            placeholder: None,
             recent: vec![scratch],
             windows,
             guests: Vec::new(),
@@ -295,6 +344,7 @@ impl Editor {
                 id,
                 named: false,
                 current: scratch,
+                placeholder: Some(scratch),
                 recent: vec![scratch],
                 windows,
                 guests: Vec::new(),
@@ -340,7 +390,56 @@ impl Editor {
         self.goal_column = None;
         self.activate_history(self.undo_scope_of(buffer));
         self.load_shown_pages(workspace);
+        self.retire_workspace_placeholder(workspace, buffer);
         self.note_session_change();
+    }
+
+    pub(crate) fn untouched_placeholder(&self, workspace: &Workspace) -> Option<BufferId> {
+        let scratch = workspace.placeholder?;
+        (self.buffer_workspace(scratch) == Some(workspace.id)
+            && self.buffer_name(scratch) == Some(SCRATCH)
+            && self.buffer_file(scratch).is_none()
+            && self
+                .buffer(scratch)
+                .is_some_and(|b| b.len_chars() == 0 && !b.is_modified())
+            && self
+                .scope_history(UndoScope::Buffer(scratch))
+                .is_none_or(|tree| tree.len() == 1))
+        .then_some(scratch)
+    }
+
+    /// Supply a starter again when the last buffer is killed or moved elsewhere.
+    fn replacement_scratch(&mut self, workspace: NodeId) -> BufferId {
+        let scratch = self
+            .create_buffer_in(workspace, SCRATCH)
+            .expect("a workspace takes children");
+        self.ws_mut(workspace)
+            .expect("the workspace exists")
+            .placeholder = Some(scratch);
+        scratch
+    }
+
+    /// A permanent switch to another buffer of its own replaces the starter. A guest
+    /// still needs a local fallback, and another split may still show the scratch buffer.
+    pub(crate) fn retire_workspace_placeholder(&mut self, workspace: NodeId, shown: BufferId) {
+        let Some(ws) = self.ws(workspace) else { return };
+        let Some(scratch) = ws.placeholder else {
+            return;
+        };
+        if shown == scratch || self.buffer_workspace(shown) != Some(workspace) {
+            return;
+        }
+        if !self.buffer_windows(scratch).is_empty() || self.undo_viz_parent(shown) == Some(scratch)
+        {
+            return;
+        }
+        let discard = self.untouched_placeholder(ws).is_some();
+        if let Some(ws) = self.ws_mut(workspace) {
+            ws.placeholder = None;
+        }
+        if discard {
+            let _ = self.remove_buffer(scratch);
+        }
     }
 
     /// Make a workspace current, showing the buffer that was current there. Fails while a
@@ -355,25 +454,24 @@ impl Editor {
     }
 
     /// Go `by` places along the row (negative: to the left) and make the workspace there
-    /// current. The row has two ends and does not wrap, and no workspace is created: where
-    /// there is none, nothing happens and `None` is returned. Workspaces another frame
-    /// shows are not counted. Fails while a prompt is open.
+    /// current. The row wraps: past the right end is the first workspace, past the left end
+    /// the last. No workspace is created: with no other workspace, nothing happens and `None`
+    /// is returned. Workspaces another frame shows are not counted. Fails while a prompt is
+    /// open.
     pub fn step_workspace(&mut self, by: i64) -> Result<Option<NodeId>, WireError> {
         self.refuse_in_prompt()?;
         // Workspaces another frame shows are passed over (WIN-0018).
         let free = self.workspaces_free_for(self.focused_frame());
+        if free.len() < 2 {
+            return Ok(None);
+        }
         let at = free
             .iter()
             .position(|id| *id == self.workspace)
             .expect("the current workspace exists") as i64;
-        let target = usize::try_from(at.saturating_add(by))
-            .ok()
-            .and_then(|index| free.get(index))
-            .copied();
-        if let Some(id) = target {
-            self.switch_to_workspace(id)?;
-        }
-        Ok(target)
+        let id = free[at.saturating_add(by).rem_euclid(free.len() as i64) as usize];
+        self.switch_to_workspace(id)?;
+        Ok(Some(id))
     }
 
     /// Move a workspace `by` places along the row (negative: to the left), stopping at the
@@ -457,9 +555,7 @@ impl Editor {
             .find(|id| *id != buffer && self.buffer_workspace(*id) == Some(from))
         {
             Some(next) => next,
-            None => self
-                .create_buffer_in(from, SCRATCH)
-                .expect("a workspace takes children"),
+            None => self.replacement_scratch(from),
         };
         if let Some(workspace) = self.ws_mut(from) {
             workspace.recent.retain(|b| *b != buffer);
@@ -485,6 +581,7 @@ impl Editor {
             self.set_current(buffer);
             self.own_selected_point();
         }
+        self.retire_workspace_placeholder(to, buffer);
         self.note_session_change();
         Ok(())
     }
@@ -541,9 +638,7 @@ impl Editor {
             }
             let next = match self.replacement_buffer(id) {
                 Some(next) => next,
-                None => self
-                    .create_buffer_in(id, SCRATCH)
-                    .expect("a workspace takes children"),
+                None => self.replacement_scratch(id),
             };
             if let Some(workspace) = self.ws_mut(id) {
                 workspace.current = next;
@@ -731,11 +826,10 @@ impl Editor {
                 None => break,
             }
         }
+        // The buffer shown says nothing in the echo line: its mode line names it, and the
+        // front end lists the workspace's buffers for a moment (faces-themes R88).
         match shown {
-            Some(id) => {
-                let name = self.buffer_name(id).unwrap_or("").to_owned();
-                self.set_message(name);
-            }
+            Some(_) => {}
             None => self.set_message(match by > 0 {
                 true => "No next buffer",
                 false => "No previous buffer",
@@ -795,8 +889,8 @@ pub(crate) fn install(ed: &mut Editor) {
     ] {
         let doc = format!(
             "Go to the workspace to the {side} of this one in the row; with a count, that many \
-             places away. The row does not wrap and nothing is created: where there is no \
-             workspace, nothing happens. {maker} makes one there."
+             places away. The row wraps around its ends, and nothing is created: with no \
+             other workspace, nothing happens. {maker} makes one."
         );
         ed.define_command(
             Command::new(name, Local, &doc, here!()).run(move |ed, inv| {
@@ -827,6 +921,37 @@ pub(crate) fn install(ed: &mut Editor) {
                 .run(move |ed, inv| {
                     ed.cycle_buffer(by.saturating_mul(inv.prefix_arg.unwrap_or(1)))
                 }),
+        );
+    }
+    // See spec/engine/faces-themes#R88.
+    ed.define_core_setting(
+        crate::settings::spec(
+            WORKSPACE_PREVIEW,
+            crate::package::SettingKind::Choice(&["row", "list", "none"]),
+            Value::Str("row".to_owned()),
+            "What is shown for a moment after a step to another workspace (workspace-left, \
+             workspace-right, workspace-new): row, the workspaces side by side; list, one \
+             under the other with how many buffers each has; none, nothing.",
+        ),
+        None,
+    );
+    // In the workspace's own order, as the list after them shows it (faces-themes R88):
+    // where next-buffer follows the window's history, these step down and up the list.
+    for (name, by, which) in [
+        ("workspace-next-buffer", 1i64, "next"),
+        ("workspace-previous-buffer", -1, "previous"),
+    ] {
+        let doc = format!(
+            "Show the current workspace's {which} buffer in the selected window, in the \
+             order the workspace lists its buffers (the order they were made), wrapping at \
+             the ends; with a count, that many steps. Unlike {which}-buffer, which follows the \
+             window's history, the order does not change with use."
+        );
+        ed.define_command(
+            Command::new(name, Local, &doc, here!()).run(move |ed, inv| {
+                let steps = by.saturating_mul(inv.prefix_arg.unwrap_or(1));
+                ed.step_buffer_in_workspace(steps)
+            }),
         );
     }
     for (name, by, side) in [

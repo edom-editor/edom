@@ -2386,3 +2386,41 @@ not here.
 - **Tested:** `webview/src/sitedata.rs::tests::backups_outlast_restarts`,
   `::forgetting_a_profile_forgets_its_backups`, `::each_seal_keeps_the_archive_it_replaces`,
   `core/tests/web_profile.rs::clearing_site_data_reaches_or_names_the_earlier_copies`.
+
+## WV-0075 A page may fill the screen, and edom says whose it is
+
+- **Date:** 2026-12-30
+- **Context:** the owner could not watch a video full screen: R1 turned WebKit's element
+  full screen off, so that no page covers the line of death (R16) and draws a false prompt
+  where edom asks for a password.
+- **Decision:** on by default (`web-fullscreen`), without a question, as in every browser;
+  WebKit wants a click or a key first. What keeps a page from passing for edom is a label
+  over it in WebKit's full screen window, `<host> fills the screen. ESC leaves.`, for 4 s:
+  an AppKit view, which the page cannot cover or see (R102). WebKit takes the web view out
+  of edom's window meanwhile, so the host leaves it alone from `fullscreenState` 1 to 3,
+  and brings it back for a question of the page, when its buffer is shown no more, and
+  before it is removed.
+- **Alternatives:** asking per site (a question for each video, which was the complaint);
+  a label drawn by edom's script in the page (a compromised page can remove it); filling
+  only edom's window (YouTube's button would not do what it says).
+- **Tested:** see R102.
+
+## WV-0076 Touch ID and passkeys are another browser's: `&` opens the page there
+
+- **Date:** 2026-12-30
+- **Context:** the owner signs in to a site with Apple and wants Touch ID. macOS shows
+  its sheet in place of `appleid.apple.com/auth/authorize` through a system extension that
+  handles the request only for a caller with a browser's entitlement, and passkeys for any
+  site need `com.apple.developer.web-browser.public-key-credential`. Apple gives that one
+  on request to the Account Holder of an organization's developer account, against its
+  criteria for a browser (Apple's documentation of the entitlement, read 2026-12-30). edom
+  is signed with a personal development certificate; macOS does not start an application
+  that claims a restricted entitlement without a profile that has it.
+- **Decision:** `web-browse-with-external-browser` (`&`, eww's key and name) opens the page
+  in Safari, or in `web-external-browser`; on Apple's sign-in, the page that began it, and
+  the echo area says so there (R103). The owner's alone, http and https only.
+- **Alternatives:** `ASWebAuthenticationSession` (macOS opens it in the default browser or
+  Safari, and gives back a callback URL, not the site's cookies: the same trip with less);
+  asking Apple for the entitlement (when edom is published by an organization: then R35
+  changes and this stays for other cases); private interfaces (refused, R2).
+- **Tested:** see R103.

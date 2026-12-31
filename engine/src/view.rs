@@ -238,19 +238,6 @@ pub struct PromptRects {
     pub inactive_cursor: Option<Rect>,
 }
 
-/// One entry of the row of workspaces at the end of the echo line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkspaceMark {
-    /// What the mark says: the workspace's name, or its number in the row. `…` stands for
-    /// the workspaces further along that the row has no room to name.
-    pub text: String,
-    /// Whether it is the current workspace.
-    pub current: bool,
-    /// Whether a terminal of it is waiting for the owner.
-    pub waiting: bool,
-    pub rect: Rect,
-}
-
 /// Where the last frame drew the mode line of the selected window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModeLine {
@@ -525,6 +512,8 @@ pub(crate) struct View {
     popup_rects: Option<PopupRects>,
     /// The engine's notion of now, which glides are sampled at; `None`: no glides.
     clock: Option<Instant>,
+    /// Whether the live cursor is drawn: `false` in a dark spell of the blinking cursor.
+    cursor_lit: bool,
     /// When the next frame of a glide is due, after the last frame.
     glide_due: Option<Instant>,
     /// See [`View::mode_line_due`].
@@ -654,6 +643,7 @@ impl View {
             popup: PopupView::default(),
             popup_rects: None,
             clock: None,
+            cursor_lit: true,
             glide_due: None,
             mode_line_due: None,
             title_bar_inset: 0,
@@ -685,6 +675,7 @@ impl View {
         view.force_terminal_overlay = self.force_terminal_overlay;
         view.glyph_atlas = self.glyph_atlas;
         view.clock = self.clock;
+        view.cursor_lit = self.cursor_lit;
         view
     }
 
@@ -719,6 +710,12 @@ impl View {
 
     pub fn set_title_bar_inset(&mut self, pixels: u32) {
         self.title_bar_inset = pixels;
+    }
+
+    /// Whether the live cursor (the selected window's, or the prompt's) is drawn in the
+    /// frames that follow; a hollow cursor always is (spec/engine/rendering#R90).
+    pub fn set_cursor_lit(&mut self, lit: bool) {
+        self.cursor_lit = lit;
     }
 
     /// It is `now` for the frames that follow: what glides are sampled at.
@@ -767,13 +764,13 @@ impl View {
     /// The core could not put `window`'s first line where [`View::scroll_pixels`] asked:
     /// rest on `line`.
     pub fn snap_scroll(&mut self, window: WindowId, line: usize) {
-        if let Some(smooth) = self
-            .leaves
-            .get_mut(&window)
-            .and_then(|leaf| leaf.smooth.as_mut())
-        {
+        if let Some(smooth) = self.window_scroll_mut(window) {
             smooth.snap(line);
         }
+    }
+
+    pub(crate) fn window_scroll_mut(&mut self, window: WindowId) -> Option<&mut Scroll> {
+        self.leaves.get_mut(&window)?.smooth.as_mut()
     }
 
     /// Where `window`'s view was in the last frame, in pixels from the start of its buffer.
@@ -1096,20 +1093,16 @@ impl View {
         self.chrome_rect(self.chrome.which.element)
     }
 
-    /// The row of workspaces as the last frame drew it: empty unless it is shown, for a
-    /// moment after the workspaces changed (decision 0022).
-    pub fn workspace_marks(&self) -> Vec<WorkspaceMark> {
-        self.chrome
-            .workspace_marks()
-            .filter_map(|(mark, element)| {
-                Some(WorkspaceMark {
-                    text: mark.text.clone(),
-                    current: mark.current,
-                    waiting: mark.waiting,
-                    rect: self.chrome_rect(element)?,
-                })
-            })
-            .collect()
+    /// The marks of the row of workspaces and which is the current one, for tests.
+    #[cfg(test)]
+    pub fn strip_texts(&self) -> Vec<(String, bool)> {
+        self.chrome.strip_texts()
+    }
+
+    /// The candidate rows' texts and which is drawn selected, for tests.
+    #[cfg(test)]
+    pub fn row_texts(&self) -> Vec<(String, bool)> {
+        self.chrome.row_texts()
     }
 
     /// Lines of buffer text shaped since the last call.
@@ -1156,13 +1149,6 @@ impl View {
         self.chrome
             .windows
             .mode_line_part(&self.chrome.tree, hit.element)
-    }
-
-    /// The mark of the row of workspaces under (`x`, `y`) of the last frame: the
-    /// workspace's number in the row and the mark's element.
-    pub fn workspace_mark_at(&self, x: f32, y: f32) -> Option<(usize, NodeId)> {
-        let hit = self.boxes.hit(x, y)?;
-        self.chrome.workspace_mark_of(hit.element)
     }
 
     /// Where the last frame drew the parts of `window`'s mode line: one rectangle per
@@ -1531,6 +1517,7 @@ impl View {
         let terminal_cell = self.terminal_cell();
         {
             let View {
+                cursor_lit,
                 boxes,
                 styles,
                 text,
@@ -1558,6 +1545,7 @@ impl View {
                     glyphs: None,
                     regions: None,
                     vello_clips: Vec::new(),
+                    cursor_lit: *cursor_lit,
                 };
                 if node == input_node {
                     if let Some(buffer) = input {
@@ -1584,6 +1572,7 @@ impl View {
                         info,
                         terminal_offsets.get(&window.buffer).copied().unwrap_or(0.0),
                         focused,
+                        cx.cursor_lit,
                         pane.overlaid,
                     );
                     pane.drawn.rows = usize::from(shown.rows);
@@ -2039,7 +2028,8 @@ impl StateBlock {
         }
     }
 
-    /// What the block says.
+    /// The state in a letter or two, for tests: the mode line draws an edge of colour.
+    #[cfg(test)]
     pub fn label(self) -> &'static str {
         match self {
             StateBlock::Normal => "N",
@@ -2064,7 +2054,7 @@ impl StateBlock {
 /// shape, and the colour of a file's by the kind of language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Icon {
-    /// `file`, `terminal`, `folder`, `web` or `branch`.
+    /// `file`, `terminal`, `folder`, `web`, `branch` or `agda`.
     pub shape: &'static str,
     /// `code`, `prose`, `proof`, `lisp` or `plain`.
     pub tint: &'static str,
@@ -2097,6 +2087,13 @@ fn icon_of(editor: &Editor, buffer: BufferId) -> Option<Icon> {
         return shape(icon);
     }
     editor.buffer_file(buffer)?;
+    // Agda's buffers have its logo, the hen, in the colour of proofs.
+    if editor.buffer_mode_name(buffer) == "Agda" {
+        return Some(Icon {
+            shape: "agda",
+            tint: "proof",
+        });
+    }
     let tint = match editor.buffer_mode_name(buffer) {
         "Rust" | "Python" | "Shell" | "C" | "JavaScript" | "TypeScript" | "Haskell" | "TOML"
         | "JSON" | "YAML" | "HTML" | "CSS" => "code",
@@ -2131,8 +2128,6 @@ pub(crate) struct ModeLineText {
     pub state: Option<StateBlock>,
     /// The current workspace's name (its number when it has none).
     pub workspace: String,
-    /// The buffer's place among those `s-j` and `s-k` step through, and how many: `2/5`.
-    pub place: Option<(usize, usize)>,
     pub icon: Option<Icon>,
     /// The buffer's name. Empty for a page, whose bar says what it is.
     pub name: String,
@@ -2330,7 +2325,6 @@ pub(crate) fn window_mode_line_text_in(
             .workspace_name(workspace)
             .map(|name| one_line(name).into_owned())
             .unwrap_or_default(),
-        place: editor.buffer_place_in_workspace(id),
         position: position_text(editor, window),
         mode: editor.buffer_mode_name(id).to_owned(),
         ..ModeLineText::default()
@@ -2430,14 +2424,16 @@ fn position_text(editor: &Editor, window: &WindowView<'_>) -> String {
     }
     let mut position = format!("{}:{}", window.mode_line.line, window.mode_line.column);
     if let Some(buffer) = editor.buffer(id) {
-        position.push_str("  ");
-        // Rows in visual-line-mode, where the window's first row and the rows of the buffer
-        // are what scrolling moves through.
-        position.push_str(&scroll_position(
-            window.scroll_row,
-            window.lines,
-            window.scroll_rows.max(1),
-        ));
+        if editor.mode_line_percent_position() {
+            position.push_str("  ");
+            // Rows in visual-line-mode, where the window's first row and the rows of the
+            // buffer are what scrolling moves through.
+            position.push_str(&scroll_position(
+                window.scroll_row,
+                window.lines,
+                window.scroll_rows.max(1),
+            ));
+        }
         if let Some(selection) = editor.selection_in(id, window.point) {
             let chars = selection.end.saturating_sub(selection.start);
             let first = buffer.line_of(selection.start);
@@ -2538,10 +2534,7 @@ pub(crate) fn workspace_row_for(editor: &Editor, current: NodeId) -> Vec<RowMark
     let workspaces = editor.workspaces();
     let here = workspaces.iter().position(|id| *id == current).unwrap_or(0);
     let count = workspaces.len();
-    let shown = count.min(MAX_WORKSPACE_MARKS);
-    let first = here
-        .saturating_sub(shown / 2)
-        .min(count.saturating_sub(shown));
+    let (first, shown) = row_window(here, count);
     let mut row = Vec::with_capacity(shown + 2);
     if first > 0 {
         row.push(more());
@@ -2562,6 +2555,78 @@ pub(crate) fn workspace_row_for(editor: &Editor, current: NodeId) -> Vec<RowMark
         row.push(more());
     }
     row
+}
+
+/// Which of `count` items a row shows around the one at `here`: the first, and how many.
+fn row_window(here: usize, count: usize) -> (usize, usize) {
+    let shown = count.min(MAX_WORKSPACE_MARKS);
+    let first = here
+        .saturating_sub(shown / 2)
+        .min(count.saturating_sub(shown));
+    (first, shown)
+}
+
+/// One line of the list shown for a moment after s-h, s-l, s-j or s-k (R88), drawn in the
+/// rows a prompt's candidates take: a name, what is beside it, and whether it is the one
+/// now current (drawn as the selected candidate is).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ListItem {
+    pub text: String,
+    pub annotation: String,
+    pub current: bool,
+}
+
+/// The workspaces, for the list after s-h and s-l when `workspace-preview` is `list`: each by its name (its number when it has
+/// none), with its number and how many buffers it has beside it; `current` is current.
+pub(crate) fn workspace_list(editor: &Editor, current: NodeId) -> Vec<ListItem> {
+    editor
+        .workspaces()
+        .into_iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let name = match editor.workspace_name(id) {
+                Some(name) if !name.is_empty() => one_line(name).into_owned(),
+                _ => (index + 1).to_string(),
+            };
+            let count = editor.buffer_cycle_in(id).len();
+            let waiting = match editor.workspace_has_waiting_terminal(id) {
+                true => "  \u{25CF} waiting",
+                false => "",
+            };
+            let buffers = if count == 1 { "buffer" } else { "buffers" };
+            ListItem {
+                text: name,
+                annotation: format!("{}  {count} {buffers}{waiting}", index + 1),
+                current: id == current,
+            }
+        })
+        .collect()
+}
+
+/// The buffers s-j and s-k step through in `workspace`, for the list after them: each by
+/// its name, with its place (`2/5`) and its mode beside it; `buffer` is current.
+pub(crate) fn buffer_list(editor: &Editor, workspace: NodeId, buffer: BufferId) -> Vec<ListItem> {
+    let buffers = editor.buffer_cycle_in(workspace);
+    let count = buffers.len();
+    buffers
+        .iter()
+        .enumerate()
+        .map(|(index, id)| {
+            let waiting = match editor.is_terminal(*id) && editor.terminal_waiting(*id).is_some() {
+                true => "  \u{25CF} waiting",
+                false => "",
+            };
+            ListItem {
+                text: one_line(editor.buffer_name(*id).unwrap_or_default()).into_owned(),
+                annotation: format!(
+                    "{}/{count}  {}{waiting}",
+                    index + 1,
+                    editor.buffer_mode_name(*id)
+                ),
+                current: *id == buffer,
+            }
+        })
+        .collect()
 }
 
 /// Hash everything the frame shows of the editor's windows and workspaces, for the
@@ -3220,6 +3285,30 @@ pub(crate) mod tests {
                 tint: "code"
             })
         );
+        // Agda's buffers have its hen (the agda package's mode is named `Agda`).
+        editor
+            .define_major_mode(
+                edom_core::MajorMode::new(
+                    "hen-mode",
+                    "Agda's.",
+                    edom_core::SourceLoc {
+                        file: file!().into(),
+                        line: line!(),
+                    },
+                )
+                .mode_name("Agda"),
+            )
+            .unwrap();
+        let buffer = editor.current_buffer();
+        editor.set_major_mode(buffer, "hen-mode").unwrap();
+        assert_eq!(
+            mode_line_text(&editor).icon,
+            Some(Icon {
+                shape: "agda",
+                tint: "proof"
+            })
+        );
+        editor.set_major_mode(buffer, "rust-mode").unwrap();
         keys(&mut editor, "x");
         assert_eq!(mode_line_text(&editor).left(), "N  main.rs [+]  ~/proj/src");
         keys(&mut editor, "u");
@@ -3320,7 +3409,9 @@ pub(crate) mod tests {
             let line = mode_line_of(&mut view, &editor, 400, 200);
             let echo = view.echo_rect().unwrap();
             assert_eq!((line.rect.x, line.rect.width), (0, 400));
-            assert_eq!(line.rect.height, line_h);
+            // Taller than a line of text: a band (MODE_LINE_LINES).
+            let mode_h = crate::chrome::mode_line_height(line_h as f32) as u32;
+            assert_eq!(line.rect.height, mode_h);
             assert_eq!(line.rect.y + line.rect.height, echo.y);
             // The text rows end above it.
             let pad = view.pad() as u32;
@@ -3337,15 +3428,16 @@ pub(crate) mod tests {
         let (_, line_h) = cell(&view);
         let pad = view.pad() as u32;
         let editor = editor_with("text");
-        // The echo area and one row: the row is for text.
-        build(&mut view, &editor, 300, 2 * pad + 2 * line_h);
-        assert_eq!(view.visible_rows(), 1);
+        let mode_h = crate::chrome::mode_line_height(line_h as f32) as u32;
+        // The echo area and nearly room for a row and the mode line: the rows are for text.
+        build(&mut view, &editor, 300, 2 * pad + 2 * line_h + mode_h - 1);
+        assert_eq!(view.visible_rows(), 2);
         assert!(view.mode_line().is_none());
-        // One more row: the mode line.
-        build(&mut view, &editor, 300, 2 * pad + 3 * line_h);
+        // Room for the mode line, which is taller than a row.
+        build(&mut view, &editor, 300, 2 * pad + 2 * line_h + mode_h);
         assert_eq!(view.visible_rows(), 1);
         assert!(view.mode_line().is_some());
-        build(&mut view, &editor, 300, 2 * pad + 4 * line_h);
+        build(&mut view, &editor, 300, 2 * pad + 3 * line_h + mode_h);
         assert_eq!(view.visible_rows(), 2);
     }
 
@@ -3364,101 +3456,92 @@ pub(crate) mod tests {
         assert_eq!(view.visible_rows(), rows - 4);
     }
 
-    // spec: engine/rendering#R52
+    /// s-j and s-k list the workspace's buffers for a moment in the candidates' rows, the
+    /// one shown selected and its place beside it; s-h and s-l show the workspaces side by
+    /// side, or as `workspace-preview` says. The list goes when ROW_SHOWN has passed, and the engine is asked to come back then.
+    // spec: engine/faces-themes#R88
     #[test]
-    fn the_workspace_row_shows_for_a_moment_after_the_workspaces_change() {
+    fn the_list_shows_for_a_moment_after_s_j_or_s_h() {
         use crate::chrome::ROW_SHOWN;
         use std::time::Duration;
-        let ms = Duration::from_millis;
         let mut view = View::new(1.0);
-        let pad = view.pad() as u32;
         let mut editor = edom_example_config::editor();
+        editor.set_evil(true);
+        editor.create_buffer("two");
+        editor.create_buffer("three");
         let t0 = Instant::now();
         view.set_clock(t0);
-        build(&mut view, &editor, 400, 200);
-        // At first there is no row: the mode line names the workspace. The echo line is
-        // there, as the minibuffer.
-        assert!(view.workspace_marks().is_empty());
-        assert!(view.echo_rect().is_some());
-        assert_eq!(view.mode_line_due(), None);
-
-        // Three workspaces, the second with a name, the third current: three marks side by
-        // side in the row's order, at the end of the echo line, until ROW_SHOWN has passed.
-        keys(&mut editor, "s-L");
-        let second = editor.current_workspace();
-        editor.rename_workspace(second, "notes").unwrap();
-        keys(&mut editor, "s-L");
-        let t1 = t0 + ms(100);
+        build(&mut view, &editor, 600, 400);
+        assert!(view.row_texts().is_empty());
+        let count = editor.buffer_cycle_in(editor.current_workspace()).len();
+        keys(&mut editor, "s-j");
+        let t1 = t0 + Duration::from_millis(100);
         view.set_clock(t1);
-        build(&mut view, &editor, 400, 200);
-        let marks = view.workspace_marks();
-        let said: Vec<(&str, bool)> = marks.iter().map(|m| (m.text.as_str(), m.current)).collect();
-        assert_eq!(said, [("1", false), ("notes", false), ("3", true)]);
-        let echo = view.echo_rect().unwrap();
-        let inside = |mark: &WorkspaceMark| {
-            mark.rect.y >= echo.y && mark.rect.y + mark.rect.height <= echo.y + echo.height
-        };
-        assert!(marks.iter().all(inside), "{marks:?} in {echo:?}");
-        assert_eq!(marks[0].rect.x + marks[0].rect.width, marks[1].rect.x);
-        assert_eq!(marks[1].rect.x + marks[1].rect.width, marks[2].rect.x);
-        assert_eq!(marks[2].rect.x + marks[2].rect.width, 400 - pad);
-        assert!(marks[1].rect.width > marks[0].rect.width, "a name is wider");
-        // The engine is asked to come back when it is to go.
+        build(&mut view, &editor, 600, 400);
+        let rows = view.row_texts();
+        assert_eq!(rows.len(), count, "{rows:?}");
+        let selected: Vec<&str> = rows
+            .iter()
+            .filter(|(_, selected)| *selected)
+            .map(|(text, _)| text.as_str())
+            .collect();
+        assert_eq!(
+            selected,
+            [editor.buffer_name(editor.current_buffer()).unwrap()]
+        );
         assert_eq!(view.mode_line_due(), Some(t1 + ROW_SHOWN));
-
-        // It is the editor's, not a window's: a split leaves it as it is, and so does a
-        // message; neither makes it stay longer.
-        let window = editor.selected_window();
-        editor
-            .split_window(window, edom_core::Direction::Right, None)
-            .unwrap();
-        view.set_clock(t1 + ms(200));
-        build(&mut view, &editor, 400, 200);
-        assert_eq!(view.window_frames().len(), 2);
-        assert_eq!(view.workspace_marks(), marks);
-        editor.set_message("Wrote /tmp/file");
-        build(&mut view, &editor, 400, 200);
-        assert_eq!(view.workspace_marks(), marks);
-        assert_eq!(view.mode_line_due(), Some(t1 + ROW_SHOWN));
-
-        // Then it goes, and nothing more is due.
         view.set_clock(t1 + ROW_SHOWN);
-        build(&mut view, &editor, 400, 200);
-        assert!(view.workspace_marks().is_empty());
-        assert_eq!(view.mode_line_due(), None);
-
-        // Going to another workspace shows it again, the mark moved.
-        keys(&mut editor, "s-h");
-        let t2 = t1 + ms(3000);
+        build(&mut view, &editor, 600, 400);
+        assert!(view.row_texts().is_empty());
+        // Moving between split windows that show other buffers brings nothing up: only the
+        // commands of s-h, s-l, s-j and s-k do.
+        keys(&mut editor, "C-w v");
+        build(&mut view, &editor, 600, 400);
+        keys(&mut editor, "s-j C-w w");
+        view.set_clock(t1 + ROW_SHOWN * 3);
+        build(&mut view, &editor, 600, 400);
+        keys(&mut editor, "C-w w");
+        build(&mut view, &editor, 600, 400);
+        assert!(view.row_texts().is_empty(), "{:?}", view.row_texts());
+        // Another workspace: the workspaces, the new one selected.
+        keys(&mut editor, "s-L");
+        let t2 = t1 + ROW_SHOWN * 3 + Duration::from_millis(100);
         view.set_clock(t2);
-        build(&mut view, &editor, 400, 200);
-        let marks = view.workspace_marks();
-        assert_eq!(marks.iter().position(|m| m.current), Some(1));
+        build(&mut view, &editor, 600, 400);
+        let first = [("1".to_owned(), true), ("2".to_owned(), false)];
+        let second = [("1".to_owned(), false), ("2".to_owned(), true)];
+        assert_eq!(view.strip_texts(), second);
+        assert!(view.row_texts().is_empty(), "side by side, not listed");
         assert_eq!(view.mode_line_due(), Some(t2 + ROW_SHOWN));
-
-        // While it is shown, stepping to another workspace moves the mark and nothing else.
-        let mut view = View::new(1.0);
-        let mut editor = edom_example_config::editor();
-        view.set_clock(t0);
-        build(&mut view, &editor, 400, 200);
-        keys(&mut editor, "s-L s-L");
-        build(&mut view, &editor, 400, 200);
-        view.take_stats();
         keys(&mut editor, "s-h");
-        view.set_clock(t0 + ms(10));
-        build(&mut view, &editor, 400, 200);
-        let stats = view.take_stats();
-        assert_eq!(
-            stats.restyled, 2,
-            "the mark that was current and the one that is"
-        );
-        assert_eq!(
-            (stats.layout.boxes_built, stats.layout.inline_shaped),
-            (3, 3),
-            "the two marks are drawn in their new colours, the pill names the workspace: \
-             {stats:?}"
-        );
-        assert_eq!(stats.lines_shaped, 0);
+        build(&mut view, &editor, 600, 400);
+        assert_eq!(view.strip_texts(), first);
+        view.set_clock(t2 + ROW_SHOWN);
+        build(&mut view, &editor, 600, 400);
+        assert!(view.strip_texts().is_empty());
+        // The buffers' list takes the row's place at once.
+        keys(&mut editor, "s-l");
+        build(&mut view, &editor, 600, 400);
+        assert_eq!(view.strip_texts(), second);
+        keys(&mut editor, "s-j");
+        build(&mut view, &editor, 600, 400);
+        assert!(view.strip_texts().is_empty());
+        assert!(!view.row_texts().is_empty());
+        // `workspace-preview`: one under the other, or nothing.
+        let set = |editor: &mut Editor, value: &str| {
+            let value = edom_core::Value::Str(value.to_owned());
+            editor.set_setting("workspace-preview", value)
+        };
+        set(&mut editor, "list").unwrap();
+        keys(&mut editor, "s-h");
+        build(&mut view, &editor, 600, 400);
+        assert_eq!(view.row_texts(), first);
+        assert!(view.strip_texts().is_empty());
+        set(&mut editor, "none").unwrap();
+        keys(&mut editor, "s-l");
+        build(&mut view, &editor, 600, 400);
+        assert!(view.row_texts().is_empty() && view.strip_texts().is_empty());
+        assert!(set(&mut editor, "sideways").is_err());
     }
 
     // spec: engine/rendering#R8
@@ -3488,8 +3571,8 @@ pub(crate) mod tests {
         }
         // A new workspace: the position and the workspace's pill change in the mode line,
         // and the dot of unsaved changes goes (the buffer there is unmodified and point is
-        // at its start); the row of workspaces is shown for a moment with its two marks,
-        // which are styled, and so is the row.
+        // at its start); the row of workspaces is shown for a moment: the row
+        // and its two marks are styled.
         keys(&mut editor, "s-L");
         build(&mut view, &editor, 400, 800);
         let stats = view.take_stats();
@@ -3499,7 +3582,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             stats.layout.inline_shaped, 4,
-            "two texts and the two marks: {stats:?}"
+            "two texts of the mode line and the row's two marks: {stats:?}"
         );
         assert_eq!(stats.lines_shaped, 0, "an empty buffer");
         // A frame with nothing new does nothing.

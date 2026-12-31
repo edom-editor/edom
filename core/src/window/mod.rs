@@ -1330,6 +1330,7 @@ impl Editor {
         if selected {
             self.sync_selected(workspace);
         }
+        self.retire_workspace_placeholder(workspace, buffer);
         Ok(())
     }
 
@@ -1731,6 +1732,7 @@ impl Editor {
         if reselect {
             self.sync_selected(workspace);
         }
+        self.retire_workspace_placeholder(workspace, self.workspaces[w].current);
         Ok(())
     }
 
@@ -1762,6 +1764,7 @@ impl Editor {
         if reselect {
             self.sync_selected(workspace);
         }
+        self.retire_workspace_placeholder(workspace, self.workspaces[w].current);
         Ok(())
     }
 

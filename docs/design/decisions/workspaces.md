@@ -576,3 +576,35 @@ configuration) and by WIN-0013 (`workspace_cell` and `workspace_cells` are gone)
   echo area. Unsaved changes of files are still not in the session (WS-0013).
 - **Tests** never use the real path: `SessionSaver` and `load` take the path, the tests
   name files in a temporary directory, and no test opens a window.
+
+## WS-0018 workspace-left and workspace-right wrap around the row
+
+- **Date:** 2026-12-17
+- **Context:** the row had two ends (WS-0002's "no wrap-around", kept when the grid became a
+  row): `s-l` in the last workspace said `No workspace to the right` and stayed. The owner
+  wants `s-h` and `s-l` to go round, as `workspace-next-buffer` does down the buffer list.
+- **Decision:** `step_workspace` counts places modulo the workspaces this frame may step to
+  (those no other frame shows): past the last is the first, past the first the last, and a
+  count goes on round (`9 s-l` from place 1 of 5 is place 0). With one such workspace nothing
+  happens and the message stays `No workspace to the right; workspace-new makes one`.
+  Nothing is created, as before. Spec core/windows R12 is revised to match.
+- **Alternatives:** binding `s-h`/`s-l` to `workspace-previous`/`-next` in the owner's
+  config, which already wrap (R13). Rejected: the example configuration and its README
+  bind `workspace-left`/`-right`, and the left/right names should mean the same everywhere.
+  `workspace-left`/`-right` and `workspace-previous`/`-next` now differ only in their
+  messages.
+
+## WS-0019 A step to another workspace shows the workspaces side by side
+
+- **Date:** 2026-12-30
+- **Context:** the owner: s-h and s-l bring up a vertical, scrolling list, which is
+  confusing, since the keys go left and right; perhaps a horizontal view for a moment, or
+  none, to be tried.
+- **Decision:** a row of its own above the echo line for 0.8 s, in the workspaces' order, the
+  current one filled (faces-themes R88), and a setting to try the others:
+  `workspace-preview` is `row` (the default), `list` (as before) or `none`. s-j and s-k
+  keep their list, which goes the way they do.
+- **Alternatives:** the end of the echo line, where a row was before (small, and it shared
+  the line with messages); pictures of the workspaces (more to draw at each step than
+  0.8 s lets anyone read).
+- **Tested:** see R88.

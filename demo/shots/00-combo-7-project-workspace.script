@@ -1,0 +1,28 @@
+# A project workspace: SPC TAB n, magit in it and a terminal beside (SPC t v), back to workspace 1 and to 2 again, everything where it was.
+size {width} {height}
+sleep 4000
+command trust-directory
+sleep 800
+key RET
+sleep 800
+command find-file {project}/README.md
+sleep 1000
+film {frames} {fps}
+sleep 800
+pace 90 160
+key SPC TAB n
+sleep 1200
+key SPC g g
+sleep 2500
+key SPC t v
+sleep 1500
+type git status --short
+key RET
+sleep 2000
+key ESC
+key SPC TAB 1
+sleep 2000
+key SPC TAB 2
+sleep 2500
+film stop
+quit

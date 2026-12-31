@@ -601,7 +601,8 @@ The method lists above name the main members; the files are normative.
 - **R69.** On `package-loaded` ok: keys kept for layers it brings MUST be bound (a layer still
   absent says `use-package NAME: #:bind KEY: package NAME has loaded but made no layer L`);
   keys waiting for a keymap it brings MUST be read in it; each waiting call MUST run as `M-x`
-  would (in its buffer for a hook's call) unless its command is still a stub (`package NAME
+  would (in its buffer for a hook's call or a file's, spec/engine/syntax.md R58; dropped
+  without a word when that buffer was killed meanwhile) unless its command is still a stub (`package NAME
   has loaded but does not define CMD: check its #:commands`) or the owner ran another command
   since (`NAME loaded; run CMD again`); each waiting event MUST be sent to the package's
   handlers of it; then every declared package is reconsidered. On failure: Load `Failed`,
@@ -1138,7 +1139,7 @@ Test paths: Rust `file::test_name`; rackunit `file::"test-case"`.
 | R34 | edom-dired's one_form_configures_and_disables_a_built_in_package, edom-agda's a_declaration_enables_a_built_in_package_that_is_off_by_default |
 | R35 | `core/tests/use_package.rs::bad_declarations_say_what_is_wrong` |
 | R36 | `core/tests/use_package.rs::grants_it_did_not_declare_are_refused_without_asking`, `::disabling_sets_it_aside_and_deleting_removes_everything` |
-| R37 | `core/tests/use_package.rs::a_lazy_package_loads_on_its_first_command_and_runs_it` |
+| R37 | `core/tests/use_package.rs::a_lazy_package_loads_on_its_first_command_and_runs_it`, `::a_lazy_packages_major_mode_replaces_its_stub` (a major mode's `define-derived-mode` replaces its stub) |
 | R38 | `core/tests/use_package_keywords.rs::bind_keys_load_the_package_and_a_modes_layer_is_bound_once_it_has_loaded`, `::prefix_maps_and_remaps_of_a_declaration` |
 | R39 | `core/tests/use_package.rs::a_lazy_package_loads_on_its_first_command_and_runs_it` (the `#:demand`/`#:defer` cases unchecked in the core; their LOAD: `lisp/control/tests/control-test.rkt::"use-package of a built-in: #:mode only adds to auto-mode-alist; #:defer and #:demand"`) |
 | R40 | `core/tests/use_package.rs::bad_declarations_say_what_is_wrong` (no store), `::a_package_is_fetched_at_its_pin_and_the_lock_keeps_it_there` |
@@ -1170,7 +1171,7 @@ Test paths: Rust `file::test_name`; rackunit `file::"test-case"`.
 | R66 | edom-dired's after_holds_a_package_until_the_others_have_loaded |
 | R67 | `core/tests/use_package_keywords.rs::dependencies_are_fetched_trusted_in_one_question_and_loaded_first` (the protocol-12 refusal unchecked) |
 | R68 | `lisp/runtime/tests/store-package-test.rkt::"a package loads when every file is as trusted, under its declared name"`, `::"a changed file, a file not listed, or a missing one is refused"`, `::"a file changed after loading is refused when it is read later"`, `::"a compiled/ directory of the package is never used"`, `::"an Elisp package's files are checked as each is read, not only before (decision 0084)"` |
-| R69 | `core/tests/use_package.rs::a_lazy_package_loads_on_its_first_command_and_runs_it`; `core/tests/use_package_keywords.rs::a_call_is_not_run_late_once_the_owner_has_moved_on`, `::bind_keys_load_the_package_and_a_modes_layer_is_bound_once_it_has_loaded` |
+| R69 | `core/tests/use_package.rs::a_lazy_package_loads_on_its_first_command_and_runs_it`, `::a_file_of_a_lazy_major_mode_loads_its_package_and_gets_the_mode` (a file's call in its buffer; one whose buffer was killed dropped); `core/tests/use_package_keywords.rs::a_call_is_not_run_late_once_the_owner_has_moved_on`, `::bind_keys_load_the_package_and_a_modes_layer_is_bound_once_it_has_loaded` |
 | R70 | `core/tests/use_package.rs::grants_it_did_not_declare_are_refused_without_asking`; `tests/integration/tests/use_package.rs::a_package_the_owners_init_declares_loads_without_a_grant_refusal` |
 | R71 | `core/tests/use_package.rs::a_lazy_package_loads_on_its_first_command_and_runs_it` (the success path; most failure messages unchecked) |
 | R72 | `core/tests/use_package_keywords.rs::a_bind_keymap_key_loads_the_package_and_the_keys_are_read_in_its_keymap`, `::keys_waiting_for_a_keymap_stop_at_c_g_and_at_a_question` |

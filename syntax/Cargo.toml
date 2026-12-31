@@ -41,6 +41,12 @@ tree-sitter-cpp = "0.23"
 tree-sitter-html = "0.23"
 tree-sitter-css = "0.25"
 tree-sitter-lua = "0.5"
+# LambekD's surface syntax (.lamd), the owner's own grammar (MIT), not on crates.io: from its
+# repository in the edom-editor organisation, at a commit (SYN-0010).
+tree-sitter-lamd = { git = "https://github.com/edom-editor/tree-sitter-lamd", rev = "bc0d78de92119dda04ddb389c41c686f4b8de8d0" }
+# AnTT (.antt), Anthropic's proof assistant: its own grammar (Apache-2.0), with the parser
+# generated, from the organisation's git as LambekD's (SYN-0012).
+tree-sitter-antt = { git = "https://github.com/edom-editor/tree-sitter-antt", rev = "8d7c01e1ed3f7071dd5ff9edbc71d7e938df8ce5" }
 
 [lints]
 workspace = true

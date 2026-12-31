@@ -69,6 +69,8 @@ pub(crate) struct Fonts {
     families: Vec<String>,
     /// Changes when anything above does, for the engine to notice.
     generation: u64,
+    /// An init file set the font while it loaded: the session's does not replace it.
+    pub(crate) init_chose: bool,
 }
 
 /// The factor `steps` of text scaling make.
@@ -308,6 +310,10 @@ fn points_value(points: f32) -> Value {
 
 /// One of the font's settings changed: the font the engine draws follows.
 fn apply_font(ed: &mut Editor, _: Option<BufferId>) -> Result<(), WireError> {
+    // An init file's font wins over the session's, as its theme does (decision 0035).
+    if ed.setting_origin_now(None).is_init() {
+        ed.fonts.init_chose = true;
+    }
     let setting = ed.font_from_settings();
     if setting != ed.fonts.setting {
         ed.fonts.setting = setting;
@@ -361,8 +367,9 @@ pub(crate) fn install(ed: &mut Editor) {
             FONT,
             SettingKind::Str,
             Value::Str(DEFAULT_FAMILY.to_owned()),
-            "The font's family. \"default\" is Menlo, else SF Mono or Monaco. The session keeps \
-             it.",
+            "The font's family, or several separated by commas, each used for the characters \
+             the ones before it lack (\"JetBrains Mono, JuliaMono\"). \"default\" is Menlo, \
+             else SF Mono or Monaco. The session keeps it.",
         ),
         (
             FONT_SIZE,

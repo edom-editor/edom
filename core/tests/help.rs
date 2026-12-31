@@ -213,6 +213,98 @@ fn list_settings_sets_for_the_session_and_copies_the_setopt_form() {
         .starts_with("(setopt theme-cycle '(\""));
 }
 
+// spec: input/settings-hooks-modes#R92
+#[test]
+fn customize_set_variable_reads_a_name_then_a_value_from_anywhere() {
+    let mut ed = Editor::new();
+    let start = ed.current_buffer();
+    keys(&mut ed, "M-x");
+    type_str(&mut ed, "customize-set-variable");
+    keys(&mut ed, "RET");
+    assert_eq!(ed.minibuffer().unwrap().prompt(), "Set setting: ");
+    type_str(&mut ed, "fill-column");
+    keys(&mut ed, "RET");
+    // The value prompt is the one *Settings* opens: typed, with the value now to edit.
+    assert_eq!(ed.minibuffer().unwrap().prompt(), "Set fill-column (int): ");
+    keys(&mut ed, "C-a C-k");
+    type_str(&mut ed, "66");
+    keys(&mut ed, "RET");
+    assert_eq!(ed.setting_value("fill-column"), Some(Value::Int(66)));
+    assert_eq!(
+        ed.setting_origin("", "fill-column"),
+        Some(edom_core::SettingOrigin::Command)
+    );
+    assert_eq!(ed.current_buffer(), start);
+    assert!(ed.minibuffer().is_none());
+
+    // A boolean offers its two values; set-variable is the same command.
+    keys(&mut ed, "M-x");
+    type_str(&mut ed, "set-variable");
+    keys(&mut ed, "RET");
+    type_str(&mut ed, "help-window-select");
+    keys(&mut ed, "RET");
+    type_str(&mut ed, "#t");
+    keys(&mut ed, "RET");
+    assert_eq!(
+        ed.setting_value("help-window-select"),
+        Some(Value::Bool(true))
+    );
+
+    // A name that is no setting is not accepted.
+    keys(&mut ed, "M-x");
+    type_str(&mut ed, "customize-set-variable");
+    keys(&mut ed, "RET");
+    type_str(&mut ed, "no-such-setting-at-all");
+    keys(&mut ed, "RET");
+    assert_eq!(ed.minibuffer().unwrap().prompt(), "Set setting: ");
+    keys(&mut ed, "C-g");
+
+    // From Lisp, with the name and the value: set at once, checked against the type.
+    ed.run_command_with_args(
+        "customize-set-variable",
+        None,
+        vec![Value::Str("fill-column".into()), Value::Int(80)],
+    );
+    assert_eq!(ed.setting_value("fill-column"), Some(Value::Int(80)));
+    ed.run_command_with_args(
+        "customize-set-variable",
+        None,
+        vec![Value::Str("fill-column".into()), Value::Str("wide".into())],
+    );
+    assert_eq!(ed.setting_value("fill-column"), Some(Value::Int(80)));
+}
+
+// spec: input/settings-hooks-modes#R92
+#[test]
+fn customize_variable_shows_settings_at_the_line_of_the_setting() {
+    let mut ed = Editor::new();
+    ed.run_command_with_args(
+        "customize-variable",
+        None,
+        vec![Value::Str("fill-column".into())],
+    );
+    let list = ed.find_buffer(SETTINGS_BUFFER).unwrap();
+    assert_eq!(ed.current_buffer(), list);
+    let buffer = ed.buffer(list).unwrap();
+    let line = buffer.line_of(buffer.point());
+    let text = ed.settings_list_text().unwrap();
+    assert!(
+        text.lines()
+            .nth(line)
+            .unwrap()
+            .starts_with("  fill-column "),
+        "{}",
+        text.lines().nth(line).unwrap()
+    );
+    // RET there sets it, as anywhere in the list.
+    keys(&mut ed, "RET");
+    assert_eq!(ed.minibuffer().unwrap().prompt(), "Set fill-column (int): ");
+    keys(&mut ed, "C-g");
+    // customize is list-settings.
+    ed.run_command("customize", None);
+    assert_eq!(ed.current_buffer(), list);
+}
+
 // spec: input/settings-hooks-modes#R20, input/settings-hooks-modes#R27
 // spec: input/settings-hooks-modes#R28
 #[test]

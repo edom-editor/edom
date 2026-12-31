@@ -174,7 +174,8 @@ right.
 | `(advice-add 'forward-char :around #'twice)` | `(advice-add 'forward-char :around twice)` |
 | `(with-eval-after-load 'wgrep (message "..."))` | `(use-package edom-wgrep #:config (message "wgrep is ready"))` |
 | `(require 'my-keys)` | `(require "keys.rkt")` |
-| `M-x customize` | `M-x list-settings` |
+| `M-x customize` | `M-x customize` (also `M-x list-settings`) |
+| `M-x customize-set-variable` | `M-x customize-set-variable` (also `set-variable`): for this session |
 
 Most of these keep Emacs's shape. The differences:
 

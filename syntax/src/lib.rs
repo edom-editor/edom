@@ -12,6 +12,7 @@
 
 pub mod crumbs;
 mod highlight;
+mod inline;
 mod language;
 mod syntax;
 

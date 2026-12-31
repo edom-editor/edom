@@ -510,8 +510,8 @@ ADR-style log. One entry per non-obvious choice: context, decision, alternatives
   hand. Nothing is clicked or highlighted while a prompt is open.
 - **Waiting.** libghostty-vt's bell and desktop-notification callbacks (OSC 9, OSC 777)
   are wired in `terminal/src/sys.rs` and reach the core as `Update::attention`. A terminal
-  waits after a bell while an escape program (`claude`, `opencode`;
-  `set_terminal_escape_programs`) is in its foreground, or after any desktop
+  waits after a bell while an escape program (the setting
+  `terminal-escape-programs`) is in its foreground, or after any desktop
   notification; a bell from a shell (a failed completion) does not count. A key typed
   while it is the current buffer, or input sent to its program, ends it. Its mode line
   shows a `waiting` pill, kept loud in a window that is not selected; the buffer and
@@ -7157,3 +7157,123 @@ ADR-style log. One entry per non-obvious choice: context, decision, alternatives
   never refreshes an entry while `Cargo.lock` is unchanged); sccache (not wanted); each
   package repository testing the edom commit its `Cargo.lock` pins (see above); a scheduled
   run in each package repository instead of edom's matrix (finds a break a day late).
+
+## 0202 The cursor blinks: Emacs's `blink-cursor-mode`, timed by the engine, drawn by leaving the cursor out
+
+- **Date:** 2026-12-11
+- **Context:** the owner finds it hard to see where the cursor is. edom's cursor never
+  blinked (`docs/engine.md` said so for terminals; text windows did not either). Emacs
+  blinks it by default on a graphical display (`blink-cursor-mode`, with
+  `blink-cursor-interval`, `-delay` and `-blinks`).
+- **Decision:**
+  - **Emacs's mode and settings, Emacs's defaults:** on; half a second lit and half dark,
+    starting half a second after the last key, ten blinks and then lit until the next
+    key. `blink-cursor-blinks` 0 or less blinks for as long as nothing is typed. The
+    interval and delay are clamped to 0.05 s to a day, so a 0 does not ask for a frame at
+    every turn of the event loop.
+  - **The core keeps the settings, the engine the clock** (`docs/engine.md`, "Deadlines"):
+    the phase is a pure function of the last key, click or scroll and now
+    (`BlinkCursor::phase`), and its next change is one more entry in `next_deadline`, so
+    the shell wakes twice a second while blinking and not at all once the blinks are over.
+  - **Only while edom has the keyboard,** as Emacs stops on focus-out: the shell tells the
+    engine on winit's `Focused`. An engine starts without it, which keeps headless hosts and
+    every existing deadline test free of it.
+  - **A dark spell leaves the live cursor out of the frame** and keeps its rectangle, so
+    input methods, accessibility and the tests' `cursor_rect` see it where it is. Hollow
+    cursors (other windows) do not blink, as in Emacs. A focused terminal's cursor blinks
+    the same way; the program's own blink request (DECSCUSR) is still not followed.
+- **Alternatives:** macOS's insertion-point blink period (`NSTextInsertionPointBlinkPeriodOn`;
+  edom's names are Emacs's, and a setting the owner can change in Lisp is what he wants);
+  fading the cursor in and out (a frame every few milliseconds for a cue the hard edge
+  already gives); a timer thread in the engine (the engine has no clock by design);
+  blinking forever by default (Emacs's ten blinks keep an idle edom from drawing).
+
+## 0203 Emacs's customize commands: `customize-set-variable` reads a setting from anywhere
+
+- **Date:** 2026-12-11
+- **Context:** the owner, told by edom-agda's message to run `M-x customize-set-variable`,
+  found there was no such command: the only way to set a setting for the session was to
+  open `*Settings*` (`list-settings`) and find its line among several hundred. The
+  message, two docs and the program-setting refusals all named the command.
+- **Decision:** Emacs's names, as decision 0055 does for the rest of customize.
+  `customize-set-variable` (and `set-variable`, the same command) reads the name with
+  completion over every setting `*Settings*` lists, each annotated with its value and the
+  first line of its doc, then reads the value exactly as `RET` in `*Settings*` does, and
+  sets it as a command, so for the session only and as the owner (a guarded package
+  running it is still that package). With arguments it reads less: a name, or a name and
+  a value. `customize-variable` (and `customize-option`) shows `*Settings*` at the
+  setting's line; `customize` is `list-settings`. Nothing writes the init files: `w` in
+  `*Settings*` still copies the `setopt` form.
+- **Alternatives:** Emacs's `set-variable` for any variable of the control Lisp too (its
+  variables are set with `setq` in `M-:`; settings are what the owner customizes); a
+  Custom-style buffer per setting with widgets (more to build than a prompt that already
+  checks the type); changing the messages to name `list-settings` (the command they
+  named is the one an Emacs user reaches for).
+
+## 0204 Demo videos are filmed by the app itself in an invisible scripted run
+
+- **Date:** 2026-11-30
+- **Number:** written as 0201; main took 0200 and 0201 first (completion order, CI), so it is
+  0204 (written as 0202 on its branch, renumbered at merge: 0202 went to the blinking cursor).
+- **Context:** edom needs demo videos (a README's GIF, an MP4) that show the app as it is
+  used: the owner's keys, the which-key panel, pickers with marginalia, terminals, pages,
+  magit. Recording the screen needs a visible window and the Screen Recording permission,
+  takes the owner's screen while it runs, and records whatever else is on it. The engine
+  can already draw a frame into memory (`Engine::render_to_frame`), the shell's test
+  scripts already drive the real app with invisible windows (WV-0058), and WebKit draws a
+  page into a picture on request (`snapshot`); only the web views are missing from the
+  engine's frame, since they are native views over its box.
+- **Decision:**
+  - **The real app films itself.** A script step `film DIR [FPS]` makes the shell's script
+    runner render the focused frame into memory at a steady rate, the same frame the window
+    shows, and paste over each web view's box the newest picture WebKit drew of it, scaled
+    to the box and clipped to what is shown. The run is the app as the owner runs it
+    (Lisp, init files, packages, which-key on its timer, web views, terminals); its window
+    is invisible. `pace MIN MAX` makes `key` and `type` steps type one chord at a time with
+    pauses from a fixed pseudo-random sequence; `caption TEXT` puts a line in the echo
+    area; `size W H` sizes the window. Rules: `spec/shell/film.md`.
+  - **Frames are written only when they change**, as PNG files (the `png` crate, already
+    built for vello), with a concat-demuxer manifest (`frames.ffconcat`) giving each file
+    how long it was on screen. A 2560x1600 frame is 12 MB as BMP and a few hundred kB as
+    PNG; most of a demo is the same picture for a while. Comparing, pasting, decoding and
+    encoding run on the film's threads; the editor's thread only renders. Frames that would
+    queue beyond six are dropped and counted, never the web views' pictures.
+  - **`just demo`** builds the distribution's app and `edom-webview`'s `invisible` example
+    (a watch that runs a program as the windowed tests run the shell: killed at once if a
+    window of it is on the screen or it is active; the check is now
+    `edom_webview::visibility_problem`, which the tests' watch shares), then
+    `scripts/demo.py` runs each shot of `demo/shots/` and makes of each a GIF and an MP4,
+    `TOPIC-N-what` (`terminals-2-evil.gif`), at most about 20 seconds, with `index.md`
+    listing them: a README shows one feature at a time, and a short GIF stays small (under
+    5 MB; one that is not is made again at a lower rate or width). ffmpeg is taken from
+    `PATH`, or `nix run nixpkgs#ffmpeg`; it is not in the dev shell. One long film, joined
+    from the shots, was the first version; per feature replaced it (2026-12-01).
+  - **The demo's app is built as `app-dist` builds**, in its target directory with its
+    flags (`--remap-path-prefix` of the home and the checkout, no debug information): help
+    shows a Rust command's source as `./core/src/...` or `~/.cargo/git/...`, never the
+    owner's home. The window has macOS's title bar (`--titlebar`), which a film does not
+    show, so the strip edom keeps clear for the window buttons is not an empty band.
+  - **Nothing of the owner's is in a film.** Each shot runs with `HOME` a new demo home,
+    as a `--script` run (no session, history, trust, grants, packages, cookie jar,
+    Keychain key, instance lock or daemon of terminals: spec/shell/app#R6, R7, R10, R11)
+    with `--web-ephemeral`. Of the owner's configuration only `keys.rkt`, `ui.rkt` and
+    `commands.rkt` are copied (his keys are the point of the demo); `private.rkt`,
+    `web.rkt` (his search engine) and `packages.rkt` (remote control, his notes, a package
+    from his own directory) are not; `demo/config/demo.rkt` fixes the theme. The project
+    is a clone of edom's public history (the local `public` branch as it is at the run, or
+    the published repository). The home is made under `/tmp`, not in the work directory,
+    whose path may name the owner, and the checkout's compiled Lisp is copied into it, so
+    help's paths name no directory of his.
+    The terminal's shell reads the demo home's `.zshrc`, whose prompt shows no user or
+    host name.
+  - **The page is a real one**, `https://en.wikipedia.org/wiki/Emacs` by default
+    (`--page`): a fixture page shows less of what browsing in edom is, and a public page
+    is no one's data. The cost is that the shot depends on the network and the page's
+    current text.
+- **Alternatives:** screen recording (`screencapture -v`, AVFoundation): visible window,
+  a permission, the owner's screen; an engine-level front end like
+  `engine/examples/headless_frames.rs` with Lisp added: a second front end to keep in step
+  with the shell (which-key's timer, web views, terminals, the shell's own steps), and
+  web pages would need their own WKWebView host; one frame per key into BMP files (the
+  existing `frame` step in a loop): no timing for a video, 12 MB a frame; ffmpeg in the
+  dev shell: a large closure for one recipe (the owner decides).

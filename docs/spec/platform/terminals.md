@@ -51,8 +51,8 @@ Not in scope:
   current buffer, no minibuffer prompt is open, the program has not exited, and evil is in
   insert state (with evil off: `terminal-normal-state` was not run since the program last
   got the keyboard).
-- **Escape programs**: the names of `Editor::terminal_escape_programs`, by default
-  `TERMINAL_ESCAPE_PROGRAMS` = `claude`, `opencode`.
+- **Escape programs**: the names of the core setting `terminal-escape-programs`
+  (`TERMINAL_ESCAPE_PROGRAMS`; `Editor::terminal_escape_programs`), empty by default.
 - **Foreground program**: the leader of the pty's foreground process group, named by the
   kernel's name of the process and the file name of its executable; a nix wrapper's
   `.NAME-unwrapped` and `.NAME-wrapped` count as `NAME`.
@@ -95,6 +95,7 @@ Effect `external` unless marked `local`. Keys are the defaults of `install` in
 | `terminal-send-escape` | `terminal/insert` `C-c C-e` | sends ESC (R21) |
 | `terminal-normal-escape` | `terminal/normal` `ESC` | R23 |
 | `terminal-normal-state` (local) | `terminal/insert` `C-c C-n` | R24 |
+| `terminal-previous-line`, `terminal-next-line` | `terminal/normal` `k`, `j` | R36 |
 | `terminal-toggle-send-escape` (local) | `terminal/insert` and `terminal` `C-c C-r` | R22 |
 | `terminal-insert`, `terminal-append`, `terminal-insert-line`, `terminal-append-line` | `terminal/normal` `i`, `a`, `I`, `A`; `terminal/emacs` `C-c C-k` for `terminal-insert` | R25 |
 | `terminal-undo` | `terminal/normal` `u` | sends byte 0x1F |
@@ -135,14 +136,14 @@ precedence `NODE_PRECEDENCE + 10`; `vterm-mode-map` is an alias of `terminal`.
 - `terminal-command-end-hook`, argument `buffer`: runs after the shell reported a command's
   end (OSC 133 `D`) in that buffer's update.
 
-### 3.3 Settings (Rust API on `Editor`; no Lisp setting names exist yet)
+### 3.3 Settings (Rust API on `Editor`; Lisp setting names where given)
 
 | Item | Type, default | Meaning |
 |---|---|---|
 | `set_terminal_shell` | string; the account's login shell (password database), else `$SHELL` | program of new local terminals |
 | `set_terminal_colors` | `Colors`; `default_terminal_colors()` | R11 |
 | `set_terminal_scrollback` | lines; `TERMINAL_SCROLLBACK_LINES` = 10,000 | R30, R31 |
-| `set_terminal_escape_programs` | names; `claude`, `opencode` | R22, R23 |
+| `set_terminal_escape_programs`, setting `terminal-escape-programs` | list of strings; `()` | R22, R23 |
 | `set_terminal_kill_on_exit` | bool; true | R49 |
 | `set_ptyd` | `Option<PtydConfig { dir, daemon }>`; `None` | R60 |
 | `set_terminal_close_asks` | bool; false (the shell turns it on) | R52 |
@@ -317,6 +318,14 @@ does not do yet (Divergences D13 to D31).
 - **R35** In normal and visual state, and after the program exited, windows MUST show the
   buffer (`terminal_shows_buffer`): rows of the screen in the program's colours,
   scrollback lines in the default colours, a block cursor at point.
+- **R177** While the program has the keyboard, its cursor MUST be drawn as a bar (evil's
+  insert state), except on the alternate screen when the program's last cursor-shape
+  request (DECSCUSR, `CSI Ps SP q`) asked for a shape (Ps 1 to 6): that shape is drawn.
+  A request for the default (Ps 0 or none), a full reset (RIS, `ESC c`), a soft reset
+  (DECSTR, `CSI ! p`) and entering or leaving the alternate screen (private modes 1049,
+  1047, 47) MUST forget an earlier request. The bytes are read as the program wrote them,
+  a sequence split across writes included. So vim and neovim show their own shapes and a
+  full-screen program that asks for none (Claude Code) shows the bar.
 
 ### 4.5 Mouse
 
@@ -333,14 +342,20 @@ does not do yet (Divergences D13 to D31).
   on (its default), else nothing;
   (d) on the primary screen otherwise, scroll a peek back through the scrollback, which
   ends when scrolled to the live screen or by R29.
+  Normal-state `k` and `j` move through the buffer's rows. On the alternate screen any
+  part of the motion beyond the first or last row uses the program's wheel protocol.
 - **R37** Mouse buttons other than the wheel MUST NOT be sent to the program.
 
 ### 4.6 Titles, OSC 7, OSC 8, notifications
 
-- **R38** A title change MUST rename the buffer to `BASE: TITLE*` (BASE without its
-  trailing `*`), made unique, where TITLE is the program's title cleaned by
+- **R38** A title change MUST rename the buffer to TITLE when BASE starts with
+  `*terminal` and has no `: ` (a terminal edom named: `*terminal*`, a project's, a
+  host's) and to `BASE: TITLE*` (BASE without its trailing `*`) otherwise (a name the
+  owner gave it, `*terminal: NAME*` or `*NAME*`),
+  made unique, where TITLE is the program's title cleaned by
   `unicode::shown_name` (no control or format characters, at most `TITLE_CHARS_MAX` = 200
-  characters); an empty title gives back BASE.
+  characters) and cut again to `TERMINAL_NAME_TITLE_CHARS` = 32 for the name (the title
+  itself, which the switcher shows, keeps up to 200); an empty title gives back BASE.
 - **R39** An OSC 7 report of at most 4096 bytes, of the form `file://HOST/PATH` or `/PATH`,
   MUST set the terminal's directory to PATH percent-decoded by bytes (an invalid `%`
   escape kept as it is; the result must be UTF-8, else ignored); it is the buffer's
@@ -840,7 +855,11 @@ does not do yet (Divergences D13 to D31).
   (`spec/platform/remote-control.md`). A remote terminal's get none of them (R100).
 - **R156** `ZDOTDIR` MUST be set to the editor server's shim only when the terminal shell's
   file name is `zsh`, and the user's own `ZDOTDIR` then passed as `EDOM_USER_ZDOTDIR`; the
-  shim lives in the editor server's private directory.
+  shim lives in the editor server's private directory. Its files MUST be written again
+  before each zsh starts if they have gone or changed (macOS clears old files under
+  `$TMPDIR`, and a zsh with an empty `ZDOTDIR` reads none of the user's startup files);
+  when they cannot be, `ZDOTDIR` MUST NOT be set. At the first interactive prompt the
+  shim binds `C-g` to zsh's `edit-command-line` widget in its Emacs and vi keymaps.
 
 ### 4.21 The environment sent to the daemon
 
@@ -1151,7 +1170,8 @@ no program (a restored terminal runs the terminal shell, R115).
 | R31, R32 | `core/tests/terminal.rs::real_shell_output_is_mirrored_outside_the_undo_log`, `terminal/tests/session.rs::lines_that_scroll_off_are_followed_into_the_scrollback`, `terminal/tests/session.rs::a_burst_longer_than_the_screen_is_taken_again_as_a_whole`, `core/tests/terminal.rs::mirroring_a_key_costs_the_rows_it_changes` |
 | R33 | `core/tests/terminal.rs::real_splitting_the_window_changes_stty_size`, `terminal/tests/pty.rs::a_resize_reaches_the_program` |
 | R34, R35 | `core/tests/terminal.rs::normal_state_works_on_the_scrollback_and_i_returns_to_the_program`, `core/tests/terminal.rs::real_normal_state_shows_point_the_selection_and_the_scrollback` |
-| R36 | `terminal/tests/session.rs::mouse_modes_are_followed_and_the_wheel_is_encoded_by_them`, `core/tests/terminal.rs::the_wheel_scrolls_back_through_the_scrollback_until_a_key_is_typed`, `core/tests/terminal.rs::the_wheel_goes_to_a_program_that_takes_the_mouse_or_as_arrows_on_the_alternate_screen`, `core/tests/terminal.rs::in_normal_state_the_wheel_moves_the_view_and_point_stays_in_it`, `core/tests/terminal.rs::in_normal_state_the_wheel_goes_to_a_program_on_the_alternate_screen` |
+| R177 | `terminal/src/shape_request.rs::tests::a_shape_asked_for_is_seen_and_the_default_is_not`, `a_reset_or_the_alternate_screen_forgets_the_shape`; `engine/tests/terminal_live.rs::a_full_screen_program_that_asks_for_no_shape_gets_the_insert_state_bar`; a terminal reattached from edom-ptyd forgets the request (unchecked) |
+| R36 | `terminal/tests/session.rs::mouse_modes_are_followed_and_the_wheel_is_encoded_by_them`, `core/tests/terminal.rs::the_wheel_scrolls_back_through_the_scrollback_until_a_key_is_typed`, `core/tests/terminal.rs::the_wheel_goes_to_a_program_that_takes_the_mouse_or_as_arrows_on_the_alternate_screen`, `core/tests/terminal.rs::in_normal_state_the_wheel_moves_the_view_and_point_stays_in_it`, `core/tests/terminal.rs::in_normal_state_the_wheel_goes_to_a_program_on_the_alternate_screen`, `core/tests/terminal.rs::normal_j_and_k_scroll_a_fullscreen_program_only_past_the_edges` |
 | R37 | unchecked |
 | R38 | `core/tests/terminal.rs::directory_title_and_links_come_from_the_shell`; cleaning: `core/src/unicode.rs` tests (SEC-0101) |
 | R39 | `core/src/terminal.rs::tests::reported_directories_are_paths`, `core/src/terminal.rs::tests::reported_hosts_are_remote_unless_they_name_this_machine`, `core/tests/terminal.rs::directory_title_and_links_come_from_the_shell`, `core/tests/terminal.rs::a_reported_directory_that_looks_remote_starts_no_connection` |
@@ -1241,7 +1261,7 @@ no program (a restored terminal runs the terminal shell, R115).
 | R150 | `terminal/tests/state.rs::clipboard_requests_of_a_program_are_ignored` (the clipboard part); the rest unchecked |
 | R151, R152, R153, R154 | unchecked |
 | R155 | `core/tests/edit_server.rs::terminals_are_given_the_client_as_editor`; the remote side: unchecked (see R100) |
-| R156 | `core/tests/edit_server.rs::the_zsh_shim_keeps_editor_past_the_users_startup_files`, `core/tests/edit_server.rs::terminals_are_given_the_client_as_editor` (no shim for another shell) |
+| R156 | `core/tests/edit_server.rs::the_zsh_shim_keeps_editor_past_the_users_startup_files`, `core/tests/edit_server.rs::terminals_are_given_the_client_as_editor` (no shim for another shell), `shell/tests/edit.rs::ctrl_g_round_trips_the_pending_zsh_command_without_submitting_it` |
 | R157, R158 | unchecked (R157 divergent: D27) |
 | R159, R160, R161 | unchecked (divergent: D28, D29, D30) |
 | R162 | `packages/api/tests/facade.rs` (the API's surface in general); not checked by name |

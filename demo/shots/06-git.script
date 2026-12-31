@@ -1,0 +1,33 @@
+# Git: magit's status, staging a hunk, the commit menu.
+size {width} {height}
+sleep 4000
+# git runs the repository's configuration: the project is trusted for this run first.
+command trust-directory
+sleep 800
+print prompt
+key RET
+sleep 800
+print prompt
+print message
+film {frames} {fps}
+sleep 800
+pace 120 200
+key SPC g g
+wait 10000 text Unstaged
+sleep 1500
+key j
+sleep 300
+key j
+sleep 400
+key TAB
+sleep 1500
+key j
+sleep 600
+key s
+sleep 1500
+key c
+sleep 3000
+key C-g
+sleep 800
+film stop
+quit

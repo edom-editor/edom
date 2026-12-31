@@ -15,7 +15,7 @@ This part is responsible for:
 - the **face registry**: defining faces (the core's, a package's, the control Lisp's
   `defface`), inheritance, colours relative to the theme, and resolving every face against
   the current theme into a table the renderer draws;
-- **themes**: the theme file format, the fourteen built-in themes, the owner's themes
+- **themes**: the theme file format, the seventeen built-in themes, the owner's themes
   directory, contrast checking, choosing a theme (`theme`, `auto-themes`, `theme-cycle`,
   `load-theme` with preview), what the session keeps, and the stylesheet a theme becomes;
 - **mode-line segments**: their registration, order, place, priority (fitting a narrow
@@ -257,12 +257,14 @@ The italic of constructs is not a setting: it is state toggled by
 
 ### Theme files and the themes known
 
-- **R22** edom MUST build in exactly fourteen themes, each read from its file at first use:
+- **R22** edom MUST build in exactly seventeen themes, each read from its file at first use:
   `edom-light`, `edom-dark`, `ember`, `abyss`, `graphite`, `orchid`, `nightshift`,
   `paper`, `meadow`, `porcelain`, `sandstone`, `beacon`, `dracula`, `challenger-deep`,
-  each file's theme named as the file, each with a non-empty doc. `dracula` and
-  `challenger-deep` carry those themes' published palettes (both MIT), changed only where
-  R27's contrast needs it, and each file says what was changed.
+  `panda-night`, `neon-dusk`, `deep-purple`, each file's theme named as the file, each
+  with a non-empty doc. `dracula` and `challenger-deep` carry those themes' published
+  palettes (both MIT), changed only where R27's contrast needs it, and each file says what
+  was changed. `panda-night`, `neon-dusk` and `deep-purple` are edom's own palettes, dark
+  in the spirit of Panda, Synthwave '84 and Shades of Purple, and carry no published one.
 - **R23** A theme file MUST be read by the grammar of section 5. It MUST be refused with a
   reason (section 6) when: it does not parse; it is not a list starting with the symbol
   `theme` and a string name; the name is not `[a-z][a-z0-9-]*` of at most 40 bytes; an
@@ -302,7 +304,7 @@ The italic of constructs is not a setting: it is state toggled by
 - **R26** A theme's contrast problems are: every pair of `ThemeSpec::text_pairs` (text
   colour on the background it is drawn on: buffer text, selection, match, cursor, echo
   area, dim, which-key keys, selected candidate, workspaces, mode lines active and inactive
-  with their dim text, the workspace pill, the evil state blocks, popup and its annotation,
+  with their dim text, the workspace box, the evil state edges, popup and its annotation,
   page links, receding text, the current line number, diff and vc colours, errors,
   warnings, a loaded envrc, "not secure" and a running command on active (and for the last
   two inactive) mode lines, each syntax face on the background and on the popup, and each
@@ -473,10 +475,13 @@ The italic of constructs is not a setting: it is state toggled by
   job's text and before caffeinate's part; a container with no pieces has class `hidden`.
 - **R57** Fitting a mode line to a window `columns` cells wide (0: width unknown, no
   fitting) MUST, while the estimated width exceeds `columns + 0.5`, take the next step in
-  ascending priority, a core part's step before the segments of the same priority: 10 the
-  directory, 40 caffeinate's part, 50 the job's text, 60 the place, 70 the workspace, 80
+  ascending priority, a core part's step before the segments of the same priority: 5 the
+  directory shortened (each directory before the last cut to its first character, two for
+  a hidden one: `engine/src/view` to `e/s/view`), 10 the directory, 40 caffeinate's part, 50 the job's text, 70 the workspace, 80
   the matches, 90 the remote host, 100 the running command, 120 the position's second half,
-  130 the lock; and for each distinct segment priority P, every piece of priority P at
+  130 the lock; and for each distinct segment priority P, every piece of priority P
+  shortened at once (as a path, then cut to 12 characters with `…`: a branch
+  `feature/mode-line-shortening` to `f/mode-line…`), then every piece of priority P at
   once. Then the name is cut with `…`, and the remaining last steps apply. The breadcrumbs
   are fitted before these steps, in at most `max(columns / 3, 40)` cells and the room left.
   The mode is never removed.
@@ -490,12 +495,12 @@ The italic of constructs is not a setting: it is state toggled by
   prefix argument) of the piece at `index` of its result; nothing when the segment is not
   defined, there is no such piece, or the piece has no command.
 - **R60** A click on a part the core draws MUST run the first answer of the `ModeLineClick`
-  providers for (`buffer`, the part's name: `state`, `workspace`, `place`, `bar`, `name`,
+  providers for (`buffer`, the part's name: `state`, `workspace`, `bar`, `name`,
   `dir`, `host`, `running`, `waiting`, `matches`, `position`, `crumb`, `job`, `awake`,
   `mode`), else: state block, toggling (in a terminal `terminal-insert` from normal, else
   `terminal-normal-state`; on a page `web-insert` / `web-normal`; else `evil-insert` /
-  `evil-normal-state`; nothing without an evil state); workspace `workspace-switch`; place
-  and name `switch-to-buffer`; bar `web-page-info`; dir `find-file`; waiting
+  `evil-normal-state`; nothing without an evil state); workspace `workspace-switch`; name
+  `switch-to-buffer`; bar `web-page-info`; dir `find-file`; waiting
   `terminal-insert`; matches `search-next`; position `pdf-goto-page` in a PDF, else
   `goto-line`; crumb `i` (0 the outermost) `breadcrumb-jump` with prefix `i + 1`; awake
   `caffeinate-status` with prefix 4; mode `describe-mode`; host, running and job nothing.
@@ -645,6 +650,20 @@ Second pass (2026-11-21):
   the licence text, in what edom ships (`THIRD-PARTY-LICENSES` or `NOTICE`), as every other
   part under such a licence has; the theme file's comment, which the app's bundle does not
   show, is not enough.
+- **R88** A buffer's place is not on the mode line. After `next-buffer`,
+  `previous-buffer`, `workspace-next-buffer` or `workspace-previous-buffer` ends (the
+  owner's s-j and s-k), the rows a prompt's candidates take
+  (above the echo line, as `SPC b b`'s list) MUST list the buffers they step through in the
+  frame's workspace for `ROW_SHOWN` (0.8 s) while no prompt is open: each by its name, with
+  its place `N/M`, its mode and whether it waits beside it, the one shown drawn as the
+  selected candidate. After `workspace-left`, `workspace-right`, `workspace-new` or
+  `workspace-new-left` (s-h, s-l, s-H, s-L) the workspaces MUST be shown
+  instead, as the setting `workspace-preview` says: `row` (the default), side by side in
+  one row above the echo line, in the order s-h and s-l move along, each by its name or
+  number, the current one marked, at most 9 with `…` for the rest at either end; `list`,
+  in the candidates' rows, each by its name or number, with its number and how many buffers
+  it has, the current one selected; `none`, not at all. No other command brings the list up (moving between windows, `gd`). As many
+  rows as the candidates may take are shown, scrolled to keep the current one in view.
 
 ## 5. State and persistence
 
@@ -762,7 +781,7 @@ Attackers of `docs/threat-model.md` that reach this part, and what each cannot d
   restyles nothing, and only clock-driven parts (a running command's time, the shimmer,
   caffeinate's minute) ask for a later frame:
   `engine/src/view/tests/mode_line.rs::only_a_clock_driven_part_asks_for_a_frame`.
-- `buffer_place_in_workspace` lists the workspace's buffers again only after the tree has
+- `buffer_place_in` lists a workspace's buffers again only after the tree has
   changed. Unmeasured.
 - Resolving the table after a change costs at most `F × 17` lookups (R70); it runs on the
   editor thread at the first frame after the change. Unmeasured.
@@ -831,7 +850,7 @@ Attackers of `docs/threat-model.md` that reach this part, and what each cannot d
 | R54 | unchecked (order; index with empty pieces) |
 | R55 | `engine/src/view/tests/mode_line.rs::the_input_method_is_on_the_mode_line_by_its_title`, `::a_terminal_shows_its_running_command_its_remote_host_and_its_last_failure`; `core/tests/auto_revert.rs::a_modified_buffer_is_kept_and_its_first_edit_asks` (`file-state`), `core/tests/data_safety.rs::saving_is_paused_until_the_owner_says_to_go_on` (`safety`); the others unchecked |
 | R56 | edom-envrc's the_envrc_part_says_what_envrc_els_lighter_does (colour of a face); `engine/src/modeline.rs::tests::a_segment_is_drawn_in_every_attribute_of_its_face` (the style); element structure unchecked |
-| R57 | `engine/src/view/tests/mode_line.rs::a_narrow_mode_line_drops_parts_in_order_and_keeps_its_right_end`, `::the_name_is_cut_last`, `::crumbs_that_do_not_fit_are_dropped_whole_from_the_left` |
+| R57 | `engine/src/view/tests/mode_line.rs::a_narrow_mode_line_drops_parts_in_order_and_keeps_its_right_end`, `::the_name_is_cut_last`, `::crumbs_that_do_not_fit_are_dropped_whole_from_the_left`, `engine/src/view/tests/mode_line.rs::the_directory_and_the_branch_are_shortened_before_they_go` |
 | R58 | unchecked |
 | R59 | `engine/src/engine/clicks.rs::tests::a_segment_runs_its_own_command` |
 | R60 | `engine/src/engine/clicks.rs::tests::every_part_names_a_command_the_editor_has` |
@@ -862,6 +881,7 @@ Attackers of `docs/threat-model.md` that reach this part, and what each cannot d
 | R85 | unchecked |
 | R86 | `engine/src/engine.rs::tests::ranges_and_faces_that_change_without_a_key_change_the_fingerprint` (a definition; a package disabled bumps the same generation, unchecked by a test) |
 | R87 | untested (D26 resolved; no check reads the notices) |
+| R88 | `engine/src/view/tests/mode_line.rs::the_place_is_counted_in_the_windows_own_workspace`, `engine/src/view.rs::the_list_shows_for_a_moment_after_s_j_or_s_h` |
 
 Unchecked rules: R29, R51, R54, R58, R61, R65, R66, R77, R81, R82, R83 to R86, and the parts named
 above of R2, R3, R4, R6, R20, R23, R24, R28, R41, R46, R49, R50, R55, R56, R66, R70, R71,

@@ -959,6 +959,16 @@ impl App<'_> {
         }
     }
 
+    /// `toggle-frame-fullscreen` (windows R88): the focused window into the system's full
+    /// screen, a Space of its own as the green button gives, or out of it.
+    fn toggle_fullscreen(&mut self) {
+        let Some(window) = self.focused_window() else {
+            return;
+        };
+        let full = window.fullscreen().is_some();
+        window.set_fullscreen((!full).then_some(winit::window::Fullscreen::Borderless(None)));
+    }
+
     /// Another launch of edom handed this one its request (decision 0036): bring the
     /// window to the front, unhidden and not minimized, unless this run must not take the
     /// keyboard (`--no-activate`).
@@ -1060,6 +1070,9 @@ impl App<'_> {
         let requests = self.engine.take_requests();
         self.quit |= requests.quit;
         self.restart |= requests.restart;
+        if requests.fullscreen {
+            self.toggle_fullscreen();
+        }
         self.settle_system_quit();
         self.sync_secure_input();
         self.sync_ime();
@@ -1335,6 +1348,13 @@ impl App<'_> {
                 Ask::Probe(chord) => {
                     let _ = self.proxy.send_event(Wake::Probe(Instant::now(), chord));
                 }
+                Ask::Resize(width, height) => {
+                    // Invisible or not, the window keeps out of sight: only its size
+                    // changes, and the resize it reports is handled as any other.
+                    if let Some(window) = self.focused_window() {
+                        let _ = window.request_inner_size(LogicalSize::new(width, height));
+                    }
+                }
                 Ask::Hold(chord) => self.key_down(chord, None, false, Instant::now()),
                 Ask::Lift(chord) => self.key_up(chord, None),
                 Ask::Insert(text) => {
@@ -1508,11 +1528,9 @@ impl App<'_> {
         }
         self.engine.use_frame(frame);
         self.engine.resize(size.width, size.height, os.scale as f32);
-        let inset = title_bar_inset(
-            !self.options.titlebar,
-            os.window.fullscreen().is_some(),
-            os.scale,
-        );
+        // Without a title bar the window has no buttons either (R53): nothing is over the
+        // content.
+        let inset = title_bar_inset(false, os.window.fullscreen().is_some(), os.scale);
         self.engine.set_title_bar_inset(inset);
 
         let (timing, timings) = match self.engine.render_to_surface(&mut os.surface) {
@@ -2275,6 +2293,8 @@ impl App<'_> {
                 self.has_keyboard = false;
                 self.held.clear();
                 self.engine.editor_mut().keys_released();
+                // The cursor stops blinking while another application has the keys.
+                self.engine.set_has_keyboard(false, Instant::now());
                 self.after_engine();
             }
             // A frame's window got the keyboard: that frame is the focused one, and its
@@ -2282,6 +2302,7 @@ impl App<'_> {
             WindowEvent::Focused(true) => {
                 self.has_keyboard = true;
                 self.sync_secure_input();
+                self.engine.set_has_keyboard(true, Instant::now());
                 // A question open while edom was in the background is seen from now: the
                 // keys typed on coming back do not answer it (keymaps R102).
                 self.engine.editor_mut().question_became_visible();
@@ -2616,10 +2637,10 @@ fn cursor_icon(shape: petra::Pointer) -> winit::window::CursorIcon {
 pub const TITLE_BAR_POINTS: f64 = 28.0;
 
 /// How far from the top the top-left window's text starts, in physical pixels, so that
-/// the window buttons do not cover it: the title bar's height while it is hidden, nothing
-/// when it is shown or in full screen (where the buttons are not over the content).
-pub fn title_bar_inset(hidden: bool, fullscreen: bool, scale: f64) -> u32 {
-    if !hidden || fullscreen || !scale.is_finite() || scale <= 0.0 {
+/// window buttons over the content do not cover it: the title bar's height when they are
+/// over it, nothing when they are not or in full screen.
+pub fn title_bar_inset(buttons_over_content: bool, fullscreen: bool, scale: f64) -> u32 {
+    if !buttons_over_content || fullscreen || !scale.is_finite() || scale <= 0.0 {
         return 0;
     }
     (TITLE_BAR_POINTS * scale).round() as u32
@@ -2687,9 +2708,10 @@ fn in_event_tracking() -> bool {
     false
 }
 
-/// The window: with `titlebar` false (the default), no title bar. The window keeps its
-/// buttons, its frame and full screen; its drawing area reaches the top edge, and a drag on
-/// the drawing area does not move it (decision 0023).
+/// The window: with `titlebar` false (the default), no title bar and no buttons: a
+/// borderless window, which macOS draws with square corners, that can still be resized,
+/// minimised and taken into full screen (`toggle-frame-fullscreen`); its drawing area is
+/// the whole window, and a drag on it does not move it (decision 0023, R53).
 #[cfg(target_os = "macos")]
 fn window_attributes(titlebar: bool) -> WindowAttributes {
     use winit::platform::macos::{OptionAsAlt, WindowAttributesExtMacOS};
@@ -2699,9 +2721,7 @@ fn window_attributes(titlebar: bool) -> WindowAttributes {
         return attributes;
     }
     attributes
-        .with_titlebar_transparent(true)
-        .with_title_hidden(true)
-        .with_fullsize_content_view(true)
+        .with_titlebar_hidden(true)
         .with_movable_by_window_background(false)
 }
 

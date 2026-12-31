@@ -234,6 +234,10 @@ impl Mode {
 /// for all of them, or a list of modes' names.
 pub const MODE_LINE_COLLAPSE_MINOR_MODES: &str = "mode-line-collapse-minor-modes";
 
+/// Emacs's option of the mode line's scroll position (`All`, `Top`, `Bot`, `42%`), here
+/// on or off.
+pub const MODE_LINE_PERCENT_POSITION: &str = "mode-line-percent-position";
+
 static COLLAPSE_KINDS: [SettingKind; 2] =
     [SettingKind::Bool, SettingKind::ListOf(&SettingKind::Str)];
 
@@ -248,6 +252,17 @@ pub(crate) fn install(ed: &mut Editor) {
              option): #f names every mode that is on and has a lighter (Rust Fill Shout), #t \
              none, and a list of modes' names those modes, as '(auto-fill-mode jinx-mode). One \
              \u{2026} stands for those not named.",
+        ),
+        None,
+    );
+    ed.define_core_setting(
+        crate::settings::spec(
+            MODE_LINE_PERCENT_POSITION,
+            SettingKind::Bool,
+            Value::Bool(true),
+            "Whether the mode line shows where the window is in its buffer after the line and \
+             column (Emacs's option): All when the whole buffer is in view, Top, Bot, or how \
+             far down in percent. #f leaves it out.",
         ),
         None,
     );
@@ -555,6 +570,11 @@ impl Editor {
                     .or_else(|| self.modes.owners.get(m.name).map(|p| (*p).to_owned())),
             })
             .collect()
+    }
+
+    /// Whether the mode line shows the scroll position (`mode-line-percent-position`).
+    pub fn mode_line_percent_position(&self) -> bool {
+        self.setting_bool(MODE_LINE_PERCENT_POSITION)
     }
 
     /// The modes on in `buffer`, global ones included.

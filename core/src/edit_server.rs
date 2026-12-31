@@ -117,7 +117,10 @@ pub struct TerminalEditor {
 /// started inside the terminal reads only the user's files; sources the user's `.zshenv`;
 /// and sets `EDITOR` and `VISUAL` to `EDOM_EDITOR` again, over what that set (the owner's
 /// home-manager session variables). An interactive shell also sets them once more before
-/// its first prompt (a `precmd` hook that removes itself), over what `.zshrc` set.
+/// its first prompt (a `precmd` hook that removes itself), over what `.zshrc` set. An
+/// interactive shell reports its working directory (OSC 7, `file://HOST/PATH` with the path
+/// percent-encoded) before each prompt and after each `cd`, as Ghostty's shell integration
+/// does, so the terminal's directory follows it (terminals R39).
 pub const ZSH_SHIM: [(&str, &str); 1] = [(
     ".zshenv",
     r#"# edom's zsh shim (docs/design/decisions/terminal.md, TERM-0025). Written by edom; changes
@@ -130,14 +133,55 @@ if [[ -n ${EDOM_EDITOR-} ]]; then
   if [[ -o interactive ]]; then
     _edom_editor() {
       export EDITOR=$EDOM_EDITOR VISUAL=$EDOM_EDITOR
+      autoload -Uz edit-command-line
+      zle -N edit-command-line
+      bindkey -M emacs '^G' edit-command-line
+      bindkey -M viins '^G' edit-command-line
+      bindkey -M vicmd '^G' edit-command-line
       precmd_functions=(${precmd_functions:#_edom_editor})
       unfunction _edom_editor
     }
     precmd_functions+=(_edom_editor)
   fi
 fi
+if [[ -o interactive ]]; then
+  _edom_osc7() {
+    emulate -L zsh
+    local LC_ALL=C url= c i
+    for (( i = 1; i <= ${#PWD}; i++ )); do
+      c=${PWD[i]}
+      case $c in
+        [-/:_.~[:alnum:]]) url+=$c ;;
+        *) url+=$(printf '%%%02X' "'$c") ;;
+      esac
+    done
+    printf '\e]7;file://%s%s\a' "${HOST}" "$url"
+  }
+  chpwd_functions+=(_edom_osc7)
+  precmd_functions+=(_edom_osc7)
+fi
 "#,
 )];
+
+/// Make the zsh shim's directory `dir` (mode 0700) and write [`ZSH_SHIM`]'s files there,
+/// keeping each that is already as it should be. Called when the editor server starts and
+/// again before each zsh is started with `ZDOTDIR` at the shim: macOS removes old files
+/// under `$TMPDIR`, and a zsh whose `ZDOTDIR` holds no `.zshenv` reads none of the user's
+/// startup files.
+pub fn write_zsh_shim(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(dir)?;
+    for (name, text) in ZSH_SHIM {
+        let path = dir.join(name);
+        if std::fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            std::fs::write(&path, text)?;
+        }
+    }
+    Ok(())
+}
 
 /// How a client's wait ended.
 type Answer = Result<(), String>;

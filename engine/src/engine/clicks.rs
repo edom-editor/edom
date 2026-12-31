@@ -20,7 +20,6 @@ fn part_name(part: ModeLinePart) -> &'static str {
     match part {
         ModeLinePart::State => "state",
         ModeLinePart::Workspace => "workspace",
-        ModeLinePart::Place => "place",
         ModeLinePart::Bar => "bar",
         ModeLinePart::Name => "name",
         ModeLinePart::Dir => "dir",
@@ -69,7 +68,7 @@ pub(crate) fn mode_line_command(
             }
         }
         ModeLinePart::Workspace => "workspace-switch",
-        ModeLinePart::Place | ModeLinePart::Name => "switch-to-buffer",
+        ModeLinePart::Name => "switch-to-buffer",
         ModeLinePart::Bar => "web-page-info",
         // A file in that directory; dired lists the directory itself.
         ModeLinePart::Dir => "find-file",
@@ -108,24 +107,15 @@ impl Engine {
 
     /// The command a click at (`x`, `y`) of the last frame runs on the window's interface,
     /// and its prefix argument: a part of a mode line's (for the buffer of that mode
-    /// line's window), or `workspace-select` with the number of a mark of the row. `None`
-    /// over anything else, or a part a click does nothing with.
+    /// line's window). `None` over anything else, or a part a click does nothing with.
     pub fn click_command_at(&self, x: f32, y: f32) -> Option<(String, Option<i64>)> {
         let editor = &self.session.editor;
-        match self.renderer.mode_line_part_at(x, y) {
-            Some((window, part, _)) => {
-                let buffer = editor.window_buffer(window)?;
-                mode_line_command(editor, buffer, part)
-            }
-            None => {
-                let (number, _) = self.renderer.workspace_mark_at(x, y)?;
-                Some(("workspace-select".to_owned(), i64::try_from(number).ok()))
-            }
-        }
+        let (window, part, _) = self.renderer.mode_line_part_at(x, y)?;
+        let buffer = editor.window_buffer(window)?;
+        mode_line_command(editor, buffer, part)
     }
 
-    /// The pointer is at (`x`, `y`) of the last frame. Gives the part of a mode line or the
-    /// mark of the row under it, if a click there does something, the attribute `hover`,
+    /// The pointer is at (`x`, `y`) of the last frame. Gives the part of a mode line under it, if a click there does something, the attribute `hover`,
     /// and returns whether there is one: a front end shows a pointing hand then. A frame is
     /// due when the highlight moved ([`Engine::needs_redraw`]).
     pub fn hover_at(&mut self, x: f32, y: f32) -> bool {
@@ -139,9 +129,7 @@ impl Engine {
                 .and_then(|buffer| mode_line_command(editor, buffer, part))
                 .map(|_| element)
         } else {
-            self.renderer
-                .workspace_mark_at(x, y)
-                .map(|(_, element)| element)
+            None
         };
         if self.renderer.set_hover(target) {
             self.redraw = true;
@@ -171,7 +159,6 @@ mod tests {
         let parts = [
             ModeLinePart::State,
             ModeLinePart::Workspace,
-            ModeLinePart::Place,
             ModeLinePart::Bar,
             ModeLinePart::Name,
             ModeLinePart::Dir,
@@ -194,7 +181,7 @@ mod tests {
             named += 1;
         }
         assert_eq!(
-            named, 12,
+            named, 11,
             "all but the host, the running command and the job"
         );
         assert_eq!(

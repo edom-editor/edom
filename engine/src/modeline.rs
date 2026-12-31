@@ -5,12 +5,12 @@
 //! ```text
 //! modeline(.inactive)
 //!   progress(.shimmer)            absolute, along the top edge: a page loading, a long job
-//!   state.normal|insert|visual    the evil state's block, at the left edge
-//!   span.workspace  span.place    the workspace's name as a pill; `2/5`
+//!   state.normal|insert|visual    the evil state's edge of colour, at the left end
+//!   span.workspace                the workspace's name as a box
 //!   bar                           a page's bar (crate::bar)
 //!   icon.SHAPE.TINT > i *         the buffer's icon, drawn as boxes
 //!   span.name  dot  lock > shackle, case  span.dir
-//!   span.host                     a terminal's remote host, as a pill
+//!   span.host                     a terminal's remote host, as a box
 //!   segments > segment *          the left segments: version control's branch
 //!     segment > icon, span
 //!   span.running  span.waiting  span.matches  span.position
@@ -59,10 +59,8 @@ const SHIMMER_WIDTH: i64 = 300;
 pub enum ModeLinePart {
     /// The evil state's block.
     State,
-    /// The workspace's pill.
+    /// The workspace's box.
     Workspace,
-    /// The buffer's place in the workspace (`2/5`).
-    Place,
     /// A page's bar: its padlock, host, path and title.
     Bar,
     /// The buffer's icon, name, modified dot and lock.
@@ -100,6 +98,8 @@ impl IconElement {
         for part in ICON_PARTS {
             element_with_class(tree, element, "i", part);
         }
+        // Shown only for Agda's icon (ui.css).
+        crate::chrome::element(tree, element, "agda-logo", &[]);
         IconElement { element }
     }
 
@@ -263,7 +263,6 @@ pub(crate) struct ModeLineElements {
     progress: NodeId,
     state: Span,
     workspace: Span,
-    place: Span,
     bar: BarElements,
     icon: IconElement,
     name: Span,
@@ -298,10 +297,8 @@ pub(crate) struct ModeLineElements {
 impl ModeLineElements {
     /// The elements, as children of `modeline`.
     pub fn build(tree: &mut Tree, modeline: NodeId) -> ModeLineElements {
-        let progress = element(tree, modeline, "progress", &[("class", "hidden")]);
         let state = span(tree, modeline, "state", "hidden");
         let workspace = span(tree, modeline, "span", "workspace");
-        let place = span(tree, modeline, "span", "place");
         let bar = BarElements::build(tree, modeline);
         let icon = IconElement::build(tree, modeline);
         let name = span(tree, modeline, "span", "name");
@@ -323,11 +320,12 @@ impl ModeLineElements {
         let awake = span(tree, right, "span", "awake hidden");
         let mode_icon = IconElement::build(tree, right);
         let mode = span(tree, right, "span", "mode");
+        // Last, so that it is drawn over the boxes, which take the band's whole height.
+        let progress = element(tree, modeline, "progress", &[("class", "hidden")]);
         ModeLineElements {
             progress,
             state,
             workspace,
-            place,
             bar,
             icon,
             name,
@@ -362,7 +360,8 @@ impl ModeLineElements {
 
         match text.state {
             Some(state) => {
-                set_chrome_text(tree, self.state.text, state.label());
+                // An edge of colour: the class says which state (ui.css).
+                set_chrome_text(tree, self.state.text, "");
                 set_class(tree, self.state.element, state.class());
             }
             None => set_class(tree, self.state.element, "hidden"),
@@ -374,12 +373,6 @@ impl ModeLineElements {
             "workspace",
             !text.workspace.is_empty(),
         );
-        let place = text
-            .place
-            .map(|(at, of)| format!("{at}/{of}"))
-            .unwrap_or_default();
-        set_chrome_text(tree, self.place.text, &place);
-        shown_class(tree, self.place.element, "place", !place.is_empty());
 
         self.bar.sync(tree, text.bar.as_ref());
         self.icon.sync(tree, text.icon);
@@ -536,7 +529,6 @@ impl ModeLineElements {
         let fixed = [
             (self.state.element, ModeLinePart::State),
             (self.workspace.element, ModeLinePart::Workspace),
-            (self.place.element, ModeLinePart::Place),
             (self.bar.element(), ModeLinePart::Bar),
             (self.icon.element, ModeLinePart::Name),
             (self.name.element, ModeLinePart::Name),
