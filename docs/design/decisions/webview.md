@@ -2424,3 +2424,21 @@ not here.
   asking Apple for the entitlement (when edom is published by an organization: then R35
   changes and this stays for other cases); private interfaces (refused, R2).
 - **Tested:** see R103.
+
+## WV-0077 Images are shown by the PDF view, as a page
+
+- **Date:** 2026-12-31
+- **Context:** the owner could not open a PNG: every file but a PDF was read as UTF-8 text.
+- **Decision:** a file with the extension of an image format macOS decodes opens in a PDF
+  buffer in `image-mode`: `NSImage` reads it and PDFKit makes it the one page of a
+  document (spec/web/pdf.md R129, R130). Zoom, scrolling, placement in windows, sharing,
+  `:w` and following the file are the PDF view's. Colours are never inverted. SVG stays
+  text.
+- **Alternatives:** decoding in Rust and drawing in edom's scene (a decoder a format, none
+  for HEIC, and zoom and scrolling again: worth it when images are drawn inside text
+  buffers); a web page around the image (web keys and the web's rules for a file).
+- **Found:** `snapshot` and films (`cacheDisplayInRect:`) show a PDF view's images as white,
+  those inside a PDF too. The window shows them: checked 2026-12-31 by capturing a test
+  window as composited, for PNG, JPEG and HEIC.
+- **Not done:** animation (one frame is shown); an SVG shown as a picture.
+- **Tested:** see R129.

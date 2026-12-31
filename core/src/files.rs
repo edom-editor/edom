@@ -860,8 +860,9 @@ impl Editor {
             return Ok((id, Visited::Existing));
         }
         // A PDF is shown by a PDF buffer, not read as text (WV-0054). It visits no file:
-        // nothing saves its text over the PDF.
-        if crate::pdf::is_pdf_path(&path) && self.broker.files().metadata(&path).is_ok() {
+        // nothing saves its text over the PDF. An image is shown the same way (WV-0077).
+        let shown_as_pages = crate::pdf::is_pdf_path(&path) || crate::pdf::is_image_path(&path);
+        if shown_as_pages && self.broker.files().metadata(&path).is_ok() {
             let existing = self.is_pdf_file_open(&canonical);
             let id = self.pdf_visit(workspace, &canonical)?;
             return Ok((

@@ -150,7 +150,8 @@ go through Racket's security guard, not the core (decision SEC-0070).
   go back before it. After a load the buffer MUST be unmodified, its stamp recorded (R32), its
   language and text modes set from the path, packages told (`packages_file_visited`), and its
   saved undo history read (`spec/core/transactions.md` R41).
-- **R7.** A path ending in `.pdf` that exists is shown by a PDF buffer, which visits no file.
+- **R7.** A path ending in `.pdf`, or in the extension of an image (`spec/web/pdf.md` R129),
+  that exists is shown by a PDF buffer, which visits no file.
 - **R8.** A visiting buffer MUST be named after its file's last component; when several visiting
   buffers have one name, or a buffer without a file has it, each MUST be named
   `name<dir>`, with as many trailing directories as it takes to tell all of them apart, all at the

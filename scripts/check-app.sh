@@ -46,7 +46,7 @@ done
 echo "ok   no usage description"
 
 # What other applications may hand edom (WV-0057): http and https links (what lists it as
-# a web browser), and HTML, PDF and text documents, text at rank Alternate.
+# a web browser), and HTML, PDF, image and text documents, text at rank Alternate.
 pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2> /dev/null || true; }
 schemes="$(pb CFBundleURLTypes:0:CFBundleURLSchemes | tr -d ' ')"
 for scheme in http https; do
@@ -65,14 +65,14 @@ while [ -n "$(pb "CFBundleDocumentTypes:$i")" ]; do
     i=$((i + 1))
 done
 for want in public.html:Viewer:Default public.xhtml:Viewer:Default \
-    com.adobe.pdf:Viewer:Alternate public.plain-text:Editor:Alternate \
+    com.adobe.pdf:Viewer:Alternate public.image:Viewer:Alternate public.plain-text:Editor:Alternate \
     public.source-code:Editor:Alternate; do
     case " $types " in
         *" $want "*) ;;
         *) fail "Info.plist does not declare the document type $want (it has:$types)" ;;
     esac
 done
-echo "ok   claims http and https links and HTML, PDF and text documents"
+echo "ok   claims http and https links and HTML, PDF, image and text documents"
 
 # The bundle's own Lisp (SEC-0073): there, read-only, and run unless it is a development
 # bundle.

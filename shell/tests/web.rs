@@ -3490,6 +3490,52 @@ fn a_pdf_file_opens_in_a_pdf_buffer() {
     assert!(output.contains("char Some('A')"), "{output}");
 }
 
+/// Image files open with find-file, and one that is no image says so.
+// spec: web/pdf#R129, web/pdf#R130
+#[test]
+#[ignore = "opens a window; run with `just test-web`"]
+fn an_image_file_opens_in_an_image_buffer() {
+    let out = out_dir("image-file");
+    let file = std::fs::File::create(out.join("red.png")).expect("the image is made");
+    let mut encoder = png::Encoder::new(file, 64, 32);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(&[220, 20, 20].repeat(64 * 32)))
+        .expect("the image is written");
+    // The same picture in the other formats macOS writes, made by its own tool.
+    let mut script =
+        String::from("command find-file {out}/red.png\nwait pdf 1\nsleep 1000\nprint pdf\n");
+    for (format, ext) in [
+        ("jpeg", "jpg"),
+        ("gif", "gif"),
+        ("tiff", "tiff"),
+        ("bmp", "bmp"),
+    ] {
+        let made = std::process::Command::new("/usr/bin/sips")
+            .args(["-s", "format", format])
+            .arg(out.join("red.png"))
+            .arg("--out")
+            .arg(out.join(format!("red.{ext}")))
+            .output()
+            .expect("sips runs");
+        assert!(made.status.success(), "{made:?}");
+        script.push_str(&format!(
+            "command find-file {{out}}/red.{ext}\nwait pdf 1\n"
+        ));
+    }
+    std::fs::write(out.join("broken.png"), "no image").expect("written");
+    script.push_str(
+        "command find-file {out}/broken.png\n\
+         wait message not an image\n\
+         quit\n",
+    );
+    let output = run_in(&out, true, &[], &script);
+    assert!(output.contains("zoom Some(100)"), "{output}");
+    // No pixels are checked: the snapshot (`cacheDisplayInRect:`) leaves a PDF view's images
+    // white, though the window server shows them (WV-0077).
+}
+
 /// A PDF file rewritten while it is shown (as a build rewrites it) is shown again in the
 /// same view, with the cursor where it was (TEX-0002).
 // spec: web/pdf#R121, web/pdf#R122

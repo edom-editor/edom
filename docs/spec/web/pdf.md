@@ -1020,6 +1020,28 @@ specification sets that the code does not have yet (§10).
   characters, no characters that hide or reorder text). Opening it is visiting a file, as
   `find-file` does: no code runs.
 
+### Images
+
+- **R129.** Visiting an existing path with an image's extension (ASCII case-insensitive:
+  `png`, `apng`, `jpg`, `jpeg`, `jpe`, `jfif`, `gif`, `webp`, `heic`, `heif`, `avif`, `tif`,
+  `tiff`, `bmp`, `ico`, `icns`, `jp2`, `j2k`, `jxl`, `tga`, `psd`) makes or finds a PDF
+  buffer as R1 to R3 say, with the major mode `image-mode` ("Image"). `svg` is text and
+  opens as text. The image is a document of one page without text; of an animation or a
+  file of several images, one image is shown. It differs from a PDF so:
+  - midnight mode (R45) MUST NOT reach it: its `Style` has `midnight` false;
+  - `pdf-next-line` and `pdf-previous-line` scroll it by a tenth of the view's height,
+    times the count, where R20 would fail;
+  - it is as wide as the view only when that makes it smaller: when the view reports a scale
+    above 100% that the owner did not ask for, the zoom becomes 100%. `pdf-fit-width` (`=`)
+    enlarges it to the width;
+  - a change of its file is taken once it has settled; R121's *whole* is not asked;
+  - it is shared under its own name, with no `.pdf` added;
+  - a file macOS cannot decode is *unreadable*: "Cannot show the image: the file is not an
+    image macOS can read".
+- **R130.** The host MUST decode a file as an image only when its name does not end in
+  `.pdf`. Every download's does (R69), so bytes from a web page never reach the image
+  decoders in edom's process.
+
 ### Regressions
 
 - **R103.** No `pdf*` layer binds the leader key (`SPC` in evil's normal and visual
@@ -1298,6 +1320,8 @@ Tests are in `core/tests/pdf.rs` unless a path is given. `text::` means the unit
 | R125 | `core/tests/pdf_sync.rs::a_command_click_visits_the_line_that_made_it`, `core/tests/pdf_sync.rs::g_d_in_a_pdf_visits_the_line_at_its_cursor`, `synctex::a_click_finds_the_line_that_made_it`, `synctex::a_click_on_the_second_page_finds_the_input_file` |
 | R126 | `core/tests/pdf_sync.rs::forward_search_puts_the_cursor_on_the_line`, `core/tests/pdf_sync.rs::forward_search_during_a_reload_waits_for_the_new_pages`, `synctex::a_line_is_found_in_the_pdf`; edom-latex's run_all_shows_the_pdf_beside_at_point |
 | R127 | `synctex::what_is_not_synctex_or_too_big_is_refused`, `synctex::what_unpacks_past_the_bound_stops_there`, `synctex::malformed_records_and_numbers_are_skipped`; `core/tests/pdf_sync.rs::a_hostile_synctex_file_is_refused_or_names_nothing_that_is_not_there` |
+| R129 | `core/tests/pdf.rs::images_open_as_a_page_with_their_own_colours`, `core/tests/pdf_sync.rs::a_rewritten_image_is_shown_again` |
+| R129, R130 (windowed, `#[ignore]`) | `shell/tests/web.rs::an_image_file_opens_in_an_image_buffer` |
 | R128 | `core/tests/pdf_sync.rs::a_hostile_synctex_file_is_refused_or_names_nothing_that_is_not_there`, `core/tests/pdf_sync.rs::a_command_click_visits_the_line_that_made_it` |
 
 `synctex::` means the unit tests in `core/src/pdf/synctex.rs`.

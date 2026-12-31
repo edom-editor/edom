@@ -74,10 +74,30 @@ const SCREEN_LINES: usize = 40;
 /// At most this many matches of a search are highlighted.
 const MATCHES_MAX: usize = 2000;
 
+/// How much of the view's height `j` and `k` scroll an image by.
+const IMAGE_LINE_SCREENS: f64 = 0.1;
+
 /// Whether `path` names a PDF by its extension.
 pub fn is_pdf_path(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+/// The extensions of the image formats macOS decodes (WV-0077). SVG is not among them: it
+/// is text, and opens as text.
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "png", "apng", "jpg", "jpeg", "jpe", "jfif", "gif", "webp", "heic", "heif", "avif", "tif",
+    "tiff", "bmp", "ico", "icns", "jp2", "j2k", "jxl", "tga", "psd",
+];
+
+/// Whether `path` names an image by its extension. An image is shown by a PDF buffer, as a
+/// document of one page without text (WV-0077).
+pub fn is_image_path(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| {
+        IMAGE_EXTENSIONS
+            .iter()
+            .any(|known| ext.eq_ignore_ascii_case(known))
+    })
 }
 
 /// What a PDF buffer's document is.
@@ -97,6 +117,11 @@ pub enum PdfSource {
 }
 
 impl PdfSource {
+    /// Whether the document is an image file of the owner's. A download is always a PDF.
+    pub(crate) fn is_image(&self) -> bool {
+        matches!(self, PdfSource::File(path) if is_image_path(path))
+    }
+
     pub fn path(&self) -> &Path {
         match self {
             PdfSource::File(path) | PdfSource::Download { path, .. } => path,
@@ -271,6 +296,8 @@ struct PdfDoc {
     zoom: Option<u32>,
     /// What the view said it shows pages at.
     scale: Option<u32>,
+    /// The owner asked for the view's width: an image is then enlarged to it (R129).
+    fit_asked: bool,
     continuous: bool,
     /// What [`PdfCommand::Show`] is to reveal when it is next sent.
     reveal: PdfReveal,
@@ -517,7 +544,12 @@ impl Editor {
         let name = self.unique_buffer_name(name);
         let id = self.create_text_node(workspace, &name, "")?;
         self.set_buffer_read_only(id, true)?;
-        self.give_major_mode(id, crate::major_mode::PDF_MODE);
+        let mode = if source.is_image() {
+            crate::major_mode::IMAGE_MODE
+        } else {
+            crate::major_mode::PDF_MODE
+        };
+        self.give_major_mode(id, mode);
         let path = source.path().to_owned();
         self.pdf.docs.insert(
             id,
@@ -536,6 +568,7 @@ impl Editor {
                 from_page: None,
                 zoom: None,
                 scale: None,
+                fit_asked: false,
                 continuous: true,
                 reveal: PdfReveal::Nothing,
                 style: None,
@@ -587,6 +620,11 @@ impl Editor {
         };
         for buffer in self.pdf_buffers() {
             let doc = self.pdf.docs.get_mut(&buffer).expect("listed");
+            // A picture keeps its colours, whatever the theme (WV-0077).
+            let style = PdfStyle {
+                midnight: style.midnight && !doc.source.is_image(),
+                ..style
+            };
             if doc.style != Some(style) {
                 doc.style = Some(style);
                 self.pdf.commands.push(PdfCommand::Style { buffer, style });
@@ -733,8 +771,13 @@ impl Editor {
                 // The host's words, which may quote the PDF: cleaned (R99).
                 let message = crate::unicode::shown_name(&message, SHOWN_MAX);
                 doc.failed = Some(message.clone());
+                let what = if doc.source.is_image() {
+                    "image"
+                } else {
+                    "PDF"
+                };
                 if current {
-                    self.set_message(format!("Cannot show the PDF: {message}"));
+                    self.set_message(format!("Cannot show the {what}: {message}"));
                 }
             }
             PdfEvent::Viewport(view) => {
@@ -761,7 +804,17 @@ impl Editor {
                     }
                 }
             }
-            PdfEvent::Scale(percent) => doc.scale = Some(percent),
+            PdfEvent::Scale(percent) => {
+                doc.scale = Some(percent);
+                // An image smaller than the view is shown at its size, not blown up.
+                if doc.source.is_image() && doc.zoom.is_none() && !doc.fit_asked && percent > 100 {
+                    doc.zoom = Some(100);
+                    self.pdf.commands.push(PdfCommand::Zoom {
+                        buffer,
+                        percent: Some(100),
+                    });
+                }
+            }
             PdfEvent::SyncClick { page, x, y } => {
                 // As a click, then the source line of the place (R125).
                 self.pdf_event(buffer, PdfEvent::Click { page, x, y });
@@ -1357,6 +1410,7 @@ impl Editor {
     fn pdf_fit_width(&mut self, buffer: BufferId) -> Result<(), WireError> {
         let doc = self.pdf_doc(buffer)?;
         doc.zoom = None;
+        doc.fit_asked = true;
         doc.reveal = PdfReveal::Cursor;
         self.pdf.dirty.insert(buffer);
         self.pdf.commands.push(PdfCommand::Zoom {
@@ -1585,6 +1639,7 @@ pub(crate) fn install(ed: &mut Editor) {
     }
     // pdf-tools's name of the keymap (decision 0125).
     ed.alias_layer("pdf-view-mode-map", PDF_LAYER);
+    ed.alias_layer("image-mode-map", PDF_LAYER);
     sync::install(ed);
     const N: &str = PDF_NORMAL_LAYER;
     const V: &str = PDF_VISUAL_LAYER;
@@ -1785,11 +1840,24 @@ pub(crate) fn install(ed: &mut Editor) {
         }
         let column = *column;
         let paragraph_end = *name == "pdf-forward-paragraph";
+        let line_step = match *name {
+            "pdf-next-line" => Some(1.0),
+            "pdf-previous-line" => Some(-1.0),
+            _ => None,
+        };
         ed.define_command(
             Command::new(name.to_string(), Local, doc.to_string(), here!())
                 .keys(&bindings)
                 .run(move |ed, inv| {
                     require(ed, inv.buffer)?;
+                    // An image has no lines: the line motions scroll it (WV-0077).
+                    if let Some(down) = line_step {
+                        if ed.pdf_doc(inv.buffer)?.source.is_image() {
+                            #[allow(clippy::cast_precision_loss)]
+                            let screens = down * IMAGE_LINE_SCREENS * count(inv) as f64;
+                            return ed.pdf_scroll(inv.buffer, screens);
+                        }
+                    }
                     let in_visual = ed.pdf_visual(inv.buffer).is_some();
                     ed.pdf_motion(inv.buffer, column, |text, cell, view, x| {
                         if paragraph_end && in_visual {

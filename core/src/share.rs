@@ -185,7 +185,7 @@ impl Editor {
                         .map(|name| name.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     ShareItem::File {
-                        name: share_file_name(&own, true),
+                        name: share_file_name(&own, !crate::pdf::is_image_path(&path)),
                         path,
                     }
                 }

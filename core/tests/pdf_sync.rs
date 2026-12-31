@@ -431,3 +431,22 @@ fn a_hostile_synctex_file_is_refused_or_names_nothing_that_is_not_there() {
         ed.message() == Some("SyncTeX: This is not a SyncTeX file")
     });
 }
+
+// spec: web/pdf#R129
+#[test]
+fn a_rewritten_image_is_shown_again() {
+    let (mut ed, fs) = editor();
+    fs.add_file("/home/me/plot.png", "one");
+    let b = ed.open_file("/home/me/plot.png").expect("the image opens");
+    load(&mut ed, b);
+    ed.take_pdf_commands();
+    fs.add_file("/home/me/plot.png", "another");
+    // No `%%EOF` to wait for: settled is enough.
+    ed.pdf_check_files_now();
+    fs.advance(Duration::from_millis(300));
+    assert!(ed.pdf_check_files_now());
+    assert!(ed
+        .take_pdf_commands()
+        .iter()
+        .any(|c| matches!(c, PdfCommand::Reload { buffer, .. } if *buffer == b)));
+}

@@ -72,9 +72,10 @@ impl PdfWatch {
 }
 
 /// Whether the PDF at `path`, `len` bytes long, is whole: it starts as a PDF does and ends
-/// with `%%EOF` (and perhaps a line end or a little trailing junk).
+/// with `%%EOF` (and perhaps a line end or a little trailing junk). An image that has
+/// settled is taken as whole: its formats have no common end to look for.
 fn whole(files: &FileAccess, path: &std::path::Path, len: u64) -> bool {
-    if len > PDF_RELOAD_READ_MAX {
+    if len > PDF_RELOAD_READ_MAX || super::is_image_path(path) {
         return true;
     }
     let Ok(bytes) = files.read(path, PDF_RELOAD_READ_MAX) else {

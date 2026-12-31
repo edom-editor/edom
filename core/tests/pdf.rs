@@ -1331,3 +1331,71 @@ fn a_pdfs_file_link_never_names_a_host() {
     );
     assert_eq!(ed.current_buffer(), b);
 }
+
+// spec: web/pdf#R129, core/files#R7
+#[test]
+fn images_open_as_a_page_with_their_own_colours() {
+    let (mut ed, fs) = editor();
+    for name in [
+        "a.png", "b.JPG", "c.jpeg", "d.gif", "e.webp", "f.heic", "g.tiff", "h.avif",
+    ] {
+        fs.add_file(format!("/home/me/{name}"), "not text, says the name");
+        let b = ed.open_file(format!("/home/me/{name}")).unwrap();
+        assert!(ed.is_pdf(b), "{name}");
+        assert_eq!(ed.major_mode(b), Some("image-mode"), "{name}");
+        assert_eq!(ed.buffer_file(b), None, "{name}");
+    }
+    fs.add_file("/home/me/i.svg", "<svg/>");
+    let svg = ed.open_file("/home/me/i.svg").unwrap();
+    assert!(!ed.is_pdf(svg));
+
+    let b = ed.open_file("/home/me/a.png").unwrap();
+    ed.set_pdf_midnight(Some(true));
+    let commands = ed.take_pdf_commands();
+    assert!(commands.iter().any(|c| matches!(c,
+        PdfCommand::Style { buffer, style } if *buffer == b && !style.midnight)));
+    assert!(!commands.iter().any(|c| matches!(c,
+        PdfCommand::Style { style, .. } if style.midnight)));
+
+    ed.pdf_event(
+        b,
+        PdfEvent::Opened {
+            pages: 1,
+            outline: Vec::new(),
+            title: None,
+        },
+    );
+    ed.pdf_event(
+        b,
+        PdfEvent::Page {
+            index: 0,
+            text: PdfPageText::lines(64.0, 32.0, &[]),
+        },
+    );
+    ed.take_pdf_commands();
+    keys(&mut ed, "j");
+    keys(&mut ed, "3 k");
+    let scrolled: Vec<f64> = ed
+        .take_pdf_commands()
+        .into_iter()
+        .filter_map(|c| match c {
+            PdfCommand::Scroll { screens, .. } => Some(screens),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(scrolled.len(), 2, "{scrolled:?}");
+    assert!((scrolled[0] - 0.1).abs() < 1e-9 && (scrolled[1] + 0.3).abs() < 1e-9);
+
+    // Smaller than the view: its own size, until the width is asked for.
+    ed.pdf_event(b, PdfEvent::Scale(80));
+    assert_eq!(ed.pdf_info(b).unwrap().zoom, None);
+    ed.pdf_event(b, PdfEvent::Scale(1239));
+    assert_eq!(ed.pdf_info(b).unwrap().zoom, Some(100));
+    assert!(ed
+        .take_pdf_commands()
+        .iter()
+        .any(|c| matches!(c, PdfCommand::Zoom { buffer, percent: Some(100) } if *buffer == b)));
+    keys(&mut ed, "=");
+    ed.pdf_event(b, PdfEvent::Scale(1239));
+    assert_eq!(ed.pdf_info(b).unwrap().zoom, None);
+}

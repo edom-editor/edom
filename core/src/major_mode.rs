@@ -1098,6 +1098,11 @@ pub(crate) fn install(ed: &mut Editor) {
             "The mode of PDF documents, shown a page at a time (as pdf-tools' pdf-view-mode).",
         ),
         special(
+            IMAGE_MODE,
+            "Image",
+            "The mode of image files, shown as a page (as Emacs's image-mode).",
+        ),
+        special(
             HELP_MODE,
             "Help",
             "The mode of *Help*: what describe-key, describe-function, describe-variable and \
@@ -1161,6 +1166,8 @@ pub const WEB_MODE: &str = "xwidget-webkit-mode";
 pub const EWW_MODE: &str = "eww-mode";
 /// The mode of PDF buffers.
 pub const PDF_MODE: &str = "pdf-view-mode";
+/// The mode of image files, in PDF buffers too.
+pub const IMAGE_MODE: &str = "image-mode";
 /// The mode of `*Help*`.
 pub const HELP_MODE: &str = "help-mode";
 /// The parent of the modes of lists, a row each.

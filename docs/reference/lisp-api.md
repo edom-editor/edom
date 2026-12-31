@@ -843,7 +843,7 @@ The session's own commands (FILES-0017, SHELL-0002, SHELL-0003): `session-restor
 - **Buffers edom makes of a kind have modes too** (decision 0085), so their hooks and
   `derived-mode-p` work: `vterm-mode` for terminals (from `fundamental-mode`, as Emacs's),
   and, from `special-mode`, `xwidget-webkit-mode` for web pages, `eww-mode` for pages edom
-  renders, `pdf-view-mode`, `help-mode` (`*Help*`, `*Faces*`), `messages-buffer-mode`,
+  renders, `pdf-view-mode`, `image-mode`, `help-mode` (`*Help*`, `*Faces*`), `messages-buffer-mode`,
   `Custom-mode` (`*Settings*`), `undo-tree-visualizer-mode`, `tabulated-list-mode` and its
   `package-menu-mode` and `bookmark-bmenu-mode`; the dired package's `dired-mode`; the
   agda package's `agda2-info-mode` (`*Agda information*`); and the version control views'

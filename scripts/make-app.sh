@@ -123,7 +123,7 @@ for exe in "$app"/Contents/MacOS/*; do
 done
 # What other applications may hand edom (WV-0057): http and https links, which with
 # HTML documents are what lists edom under System Settings, Desktop & Dock, Default web
-# browser; PDFs; and text and source files, at rank Alternate so that edom is offered under
+# browser; PDFs and images; and text and source files, at rank Alternate so that edom is offered under
 # Open With but takes no file type that another application already has. LaunchServices
 # links http, https and public.html: the browser chosen there gets all three.
 open_with_plist() {
@@ -143,6 +143,7 @@ open_with_plist() {
 <key>CFBundleDocumentTypes</key><array>"
     doc "HTML document" Viewer Default public.html public.xhtml
     doc "PDF document" Viewer Alternate com.adobe.pdf
+    doc "Image" Viewer Alternate public.image
     doc "Text document" Editor Alternate public.plain-text public.source-code
     echo "</array>"
 }

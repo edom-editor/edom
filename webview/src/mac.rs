@@ -8809,6 +8809,56 @@ fn pdf_links(document: &AnyObject, page: &AnyObject) -> Vec<crate::PdfLinkInfo> 
     links
 }
 
+/// The document at `path`: a PDF when its name ends in `.pdf`, as every download's does,
+/// and otherwise an image, made the one page of a new document (WV-0077). So bytes from a
+/// web page never reach the image decoders here.
+fn pdf_document(
+    document_class: &'static AnyClass,
+    path: &Path,
+) -> Result<Retained<AnyObject>, &'static str> {
+    let is_pdf = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+    let file = ns_string(&path.to_string_lossy());
+    if !is_pdf {
+        let not_image = "the file is not an image macOS can read";
+        let page_class = AnyClass::get("PDFPage").ok_or("PDFKit is not there")?;
+        // SAFETY: `initWithContentsOfFile:` (NSImage.h) takes a path and returns nil for a
+        // file that is no image; `initWithImage:` (PDFPage.h) takes an NSImage and may
+        // return nil; `init` and `insertPage:atIndex:` (PDFDocument.h) make a document and
+        // give it the page, which it retains. Each `alloc` is the class's.
+        return unsafe {
+            let allocated: objc2::rc::Allocated<AnyObject> = msg_send_id![NSImage::class(), alloc];
+            let image: Option<Retained<AnyObject>> =
+                msg_send_id![allocated, initWithContentsOfFile: &*file];
+            let image = image.ok_or(not_image)?;
+            let allocated: objc2::rc::Allocated<AnyObject> = msg_send_id![page_class, alloc];
+            let page: Option<Retained<AnyObject>> = msg_send_id![allocated, initWithImage: &*image];
+            let page = page.ok_or(not_image)?;
+            let allocated: objc2::rc::Allocated<AnyObject> = msg_send_id![document_class, alloc];
+            let document: Option<Retained<AnyObject>> = msg_send_id![allocated, init];
+            let document = document.ok_or("PDFKit is not there")?;
+            let _: () = msg_send![&*document, insertPage: &*page, atIndex: 0usize];
+            Ok(document)
+        };
+    }
+    // SAFETY: A generated binding with a live string.
+    let url = unsafe { NSURL::fileURLWithPath(&file) };
+    // SAFETY: `initWithURL:` (PDFDocument.h) takes a file URL and returns nil for a
+    // file that is no PDF; `alloc` is the class's.
+    let document: Option<Retained<AnyObject>> = unsafe {
+        let allocated: objc2::rc::Allocated<AnyObject> = msg_send_id![document_class, alloc];
+        msg_send_id![allocated, initWithURL: &*url]
+    };
+    let document = document.ok_or("the file is not a PDF PDFKit can read")?;
+    // SAFETY: `isLocked` (PDFDocument.h) returns a BOOL.
+    let locked: bool = unsafe { msg_send![&*document, isLocked] };
+    if locked {
+        return Err("the PDF is locked with a password");
+    }
+    Ok(document)
+}
+
 /// The outline of `document`, depth first.
 fn pdf_outline(document: &AnyObject) -> Vec<crate::PdfOutlineEntry> {
     let mut entries = Vec::new();
@@ -8953,27 +9003,13 @@ impl WebViews {
             return;
         };
         let mtm = self.mtm;
-        // SAFETY: A generated binding with a live string.
-        let url = unsafe { NSURL::fileURLWithPath(&ns_string(&path.to_string_lossy())) };
-        // SAFETY: `initWithURL:` (PDFDocument.h) takes a file URL and returns nil for a
-        // file that is no PDF; `alloc` is the class's.
-        let document: Option<Retained<AnyObject>> = unsafe {
-            let allocated: objc2::rc::Allocated<AnyObject> = msg_send_id![document_class, alloc];
-            msg_send_id![allocated, initWithURL: &*url]
+        let document = match pdf_document(document_class, path) {
+            Ok(document) => document,
+            Err(message) => {
+                fail(&self.shared, message.to_owned());
+                return;
+            }
         };
-        let Some(document) = document else {
-            fail(
-                &self.shared,
-                "the file is not a PDF PDFKit can read".to_owned(),
-            );
-            return;
-        };
-        // SAFETY: `isLocked` (PDFDocument.h) returns a BOOL.
-        let locked: bool = unsafe { msg_send![&*document, isLocked] };
-        if locked {
-            fail(&self.shared, "the PDF is locked with a password".to_owned());
-            return;
-        }
         let delegate = PdfDelegate::new(mtm, view, self.shared.clone());
         // SAFETY: Generated bindings and PDFView's methods (PDFView.h) on live objects on
         // the main thread: `initWithFrame:` is NSView's designated initialiser; the
@@ -9086,24 +9122,13 @@ impl WebViews {
             fail(&self.shared, "PDFKit is not there");
             return;
         };
-        // SAFETY: A generated binding with a live string.
-        let url = unsafe { NSURL::fileURLWithPath(&ns_string(&path.to_string_lossy())) };
-        // SAFETY: `initWithURL:` (PDFDocument.h) takes a file URL and returns nil for a
-        // file that is no PDF; `alloc` is the class's.
-        let document: Option<Retained<AnyObject>> = unsafe {
-            let allocated: objc2::rc::Allocated<AnyObject> = msg_send_id![document_class, alloc];
-            msg_send_id![allocated, initWithURL: &*url]
+        let document = match pdf_document(document_class, path) {
+            Ok(document) => document,
+            Err(message) => {
+                fail(&self.shared, message);
+                return;
+            }
         };
-        let Some(document) = document else {
-            fail(&self.shared, "the file is not a PDF PDFKit can read");
-            return;
-        };
-        // SAFETY: `isLocked` (PDFDocument.h) returns a BOOL.
-        let locked: bool = unsafe { msg_send![&*document, isLocked] };
-        if locked {
-            fail(&self.shared, "the PDF is locked with a password");
-            return;
-        }
         let Some(found) = self.pdfs.get_mut(&view) else {
             return;
         };
