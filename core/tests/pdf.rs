@@ -1399,3 +1399,24 @@ fn images_open_as_a_page_with_their_own_colours() {
     ed.pdf_event(b, PdfEvent::Scale(1239));
     assert_eq!(ed.pdf_info(b).unwrap().zoom, None);
 }
+
+/// `SPC .` from a PDF or an image starts beside it, not at home.
+// spec: core/files#R9
+#[test]
+fn find_file_starts_where_the_pdf_or_image_is() {
+    let (mut ed, fs) = editor();
+    fs.set_current_dir("/");
+    for name in ["plot.png", "paper.pdf"] {
+        let path = format!("/home/me/work/figures/{name}");
+        fs.add_file(&path, "not text");
+        let b = ed.open_file(&path).unwrap();
+        assert_eq!(
+            ed.default_directory(b),
+            PathBuf::from("/home/me/work/figures")
+        );
+        keys(&mut ed, "SPC .");
+        let prompt = ed.minibuffer().expect("a prompt").buffer();
+        assert_eq!(ed.buffer(prompt).unwrap().text(), "~/work/figures/");
+        keys(&mut ed, "C-g");
+    }
+}

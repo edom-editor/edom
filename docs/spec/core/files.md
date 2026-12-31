@@ -158,8 +158,8 @@ go through Racket's security guard, not the core (decision SEC-0070).
   same depth (`name</>` for a file at the root). Names MUST be recomputed whenever a buffer
   starts or stops visiting a file or is removed.
 - **R9.** `default_directory(buffer)` MUST be, in order: the directory a directory buffer shows;
-  one set by `:cd` for the buffer; the directory of its file; a terminal's; a package's; the
-  process's working directory unless it is `/`; the home directory; `/`.
+  one set by `:cd` for the buffer; the directory of its file, or of
+  the PDF or image it shows (not a download's); a terminal's; a package's; the process's working directory unless it is `/`; the home directory; `/`.
 - **R10.** `read_file(path)` MUST read as a visit does (size limit, UTF-8, CRLF made LF) without
   making a buffer.
 
@@ -819,7 +819,7 @@ Nothing of the visits, stamps or disk states is kept across runs except through 
 | R5 | `core/tests/files.rs::line_endings_and_the_final_newline_are_kept_as_found` |
 | R6 | `core/tests/files.rs::find_file_reads_an_existing_file_into_a_new_buffer` |
 | R8 | `core/tests/files.rs::buffers_visiting_files_with_one_name_are_told_apart_by_directory` |
-| R9 | `core/tests/files.rs::started_in_the_root_the_default_directory_is_home` |
+| R9 | `core/tests/files.rs::started_in_the_root_the_default_directory_is_home`, `core/tests/pdf.rs::find_file_starts_where_the_pdf_or_image_is` |
 | R12 | `core/src/fs.rs::tests::a_fifo_is_refused_without_blocking` |
 | R13 | `core/src/fs.rs::tests::an_atomic_write_replaces_the_file_and_keeps_its_mode`, `core/src/fs.rs::tests::a_failed_atomic_write_leaves_the_target_and_no_temporary_file`, `core/src/fs.rs::tests::a_directory_that_cannot_be_flushed_does_not_fail_the_write`, `core/tests/files.rs::save_buffer_replaces_the_file_and_keeps_its_permissions`, `core/tests/files.rs::a_failed_save_leaves_the_file_the_buffer_and_no_temporary_file`, `core/tests/files.rs::real_fs_saves_by_rename_and_keeps_permissions`, `core/tests/files.rs::real_fs_failed_save_leaves_the_file_and_no_temporary_file` |
 | R14 | `core/tests/files.rs::save_buffer_without_a_file_asks_for_one_and_write_file_reassociates` |

@@ -567,7 +567,7 @@ impl Editor {
     }
 
     /// The directory relative paths are resolved against in `buffer`: the directory of its
-    /// file, a terminal's, a version control view's repository (as magit's
+    /// file (of the PDF or image it shows, too), a terminal's, a version control view's repository (as magit's
     /// `default-directory`), or the process's working directory.
     pub fn default_directory(&self, buffer: BufferId) -> PathBuf {
         if let Some(dir) = self.directory_shown(buffer) {
@@ -580,6 +580,7 @@ impl Editor {
         self.buffer_file(buffer)
             .and_then(Path::parent)
             .map(Path::to_owned)
+            .or_else(|| self.pdf_directory(buffer))
             .or_else(|| self.terminal_directory(buffer))
             .or_else(|| self.packages_default_directory(buffer))
             .or_else(|| self.working_directory())
