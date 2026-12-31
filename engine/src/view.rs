@@ -1180,6 +1180,16 @@ impl View {
         to_pixels(self.frame, self.boxes.rect_of(element)?)
     }
 
+    /// Where the last frame drew over the windows: the box of a prompt or a list, and the
+    /// which-key panel.
+    pub fn over_windows(&self) -> [Option<Rect>; 2] {
+        let panel = self.chrome.which.over_windows();
+        [self.chrome.float(), panel].map(|element| {
+            self.chrome_rect(element?)
+                .filter(|rect| rect.width > 0 && rect.height > 0)
+        })
+    }
+
     /// Read what the leaf painter needs out of the chrome's computed styles.
     fn read_styles(&mut self) {
         let view = self.chrome.windows.panes().first().map(|pane| pane.view);

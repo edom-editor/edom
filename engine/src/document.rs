@@ -443,7 +443,7 @@ impl Documents {
         self.painted += view.boxes.painted();
         scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &area);
         let place = Affine::translate((area.x0, area.y0)) * Affine::scale(f64::from(view.scale));
-        scene.append(&view.fragment, Some(place));
+        crate::text::append(scene, &view.fragment, place);
         // Marks are in document coordinates.
         let marks = place * Affine::translate(origin);
         // A line of one and a half frame pixels, whatever the scale.

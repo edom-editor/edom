@@ -685,7 +685,9 @@ Same format as `../decisions.md`. These implement decision 0009 there. The API i
   `workspace-preview`. The same elements are moved into a `float` element, positioned over
   the windows, so themes and faces style them once. A window under the box is drawn by vello
   that frame, not by the glyph or terminal passes, which draw over the scene. A system web
-  view is above everything the engine draws, so over a page or a PDF the lists stay below.
+  view is above everything the engine draws, so its clip view is masked where the list is,
+  and passes clicks there on. (At first the lists stayed below over a page or a PDF: stepping
+  through buffers of both kinds, the list jumped between two places.)
 - **Alternatives:** one setting for all three (a centred which-key panel covers what the keys
   act on); Telescope's two boxes (the preview is the window itself in edom, so `side` leaves
   it in view); hiding the web view while a prompt is open (the page flickers).

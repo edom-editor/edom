@@ -243,7 +243,9 @@ used.
 - **R35.** A prompt with `preview` MUST show the selected candidate's place in the origin's
   window while open, and put back the window's buffer, point and first line when it
   closes; accepting then goes to the place for good. A file larger than 1 MiB is not read
-  to preview a match in it.
+  to preview a match in it. A directory `find-file` selects is shown as the package that
+  shows directories lists it, unless it has more than 500 entries, and its buffer goes
+  with the prompt if the preview made it.
 
 ### Lisp readers
 
@@ -708,7 +710,7 @@ the socket (`tests/integration/tests/remote_control.rs`).
 | R106 | `core/tests/picks.rs::a_prompt_that_completes_paths_is_a_file_prompt`, `core/tests/web_ask.rs::an_upload_prompt_completes_files_as_find_file_does`, `core/tests/picker_actions.rs::a_file_is_deleted_after_a_yes_and_renamed_with_its_buffer` |
 | R33 | `core/src/list_rows.rs::tests::limits_parse_and_give_rows` |
 | R34 | `core/tests/pickers.rs::typing_kills_the_running_search_and_starts_the_next_after_the_debounce`, `core/tests/pickers.rs::only_the_best_candidates_are_handed_to_the_minibuffer`, `core/tests/pickers.rs::a_slow_rg_does_not_hold_up_the_editor` |
-| R35 | `core/tests/pickers.rs::moving_through_matches_previews_them_and_leaving_restores_what_was_shown`, `core/tests/pickers.rs::a_preview_leaves_no_window_configuration_behind`, `core/tests/pickers.rs::a_match_in_a_file_too_large_to_preview_is_still_opened`, `core/tests/picker_actions.rs::the_file_finder_previews_the_selected_file_and_leaving_puts_it_back` |
+| R35 | `core/tests/pickers.rs::moving_through_matches_previews_them_and_leaving_restores_what_was_shown`, `core/tests/pickers.rs::a_preview_leaves_no_window_configuration_behind`, `core/tests/pickers.rs::a_match_in_a_file_too_large_to_preview_is_still_opened`, `core/tests/picker_actions.rs::the_file_finder_previews_the_selected_file_and_leaving_puts_it_back`, `core/tests/packages.rs::find_file_previews_a_directory_as_its_package_lists_it` |
 | R40 | `tests/integration/tests/lisp_prompts.rs::a_prompt_returns_its_answer_and_input_never_waits_for_it`, `tests/integration/tests/lisp_prompts.rs::c_g_at_a_lisp_prompt_is_quit_which_condition_case_catches`, `lisp/runtime/tests/minibuffer-test.rkt::"a read parks the command, others run meanwhile, and the answer returns to it"`, `lisp/runtime/tests/minibuffer-test.rkt::"leaving the prompt is quit: the command ends with it, or catches it"` |
 | R41 | `lisp/runtime/tests/minibuffer-test.rkt::"a pure command may not ask, nor may code outside a command, and one prompt is open at a time"` |
 | R42 | `tests/integration/tests/lisp_prompts.rs::y_or_n_p_yes_or_no_p_and_read_number`, `lisp/runtime/tests/minibuffer-test.rkt::"candidates, a match required and y-or-n go on the wire as given"` |

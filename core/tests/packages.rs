@@ -849,3 +849,71 @@ fn a_subscriber_disabled_during_the_event_does_not_run() {
     assert!(!ed.package_enabled("second"));
     assert_eq!(SECOND_HEARD.load(Ordering::SeqCst), 0);
 }
+
+fn enable_dirs(ed: &mut Ed) -> Result<(), WireError> {
+    ed.provide::<service::OpenDirectory>(|ed, workspace, dir| {
+        let name = format!("dir {}", dir.file_name()?.to_string_lossy());
+        if let Some(found) = ed.find_buffer(&name) {
+            return Some(Ok(found));
+        }
+        Some(ed.create_text_node(workspace, &name, "listing"))
+    })
+}
+
+// spec: input/minibuffer#R35
+#[test]
+fn find_file_previews_a_directory_as_its_package_lists_it() {
+    let files = std::sync::Arc::new(edom_core::MemFs::new());
+    files.set_home_dir("/home/me");
+    files.set_current_dir("/home/me");
+    files.add_file("/home/me/few/a.txt", "a");
+    files.add_file("/home/me/kept/b.txt", "b");
+    for n in 0..501 {
+        files.add_file(format!("/home/me/many/{n}"), "");
+    }
+    let mut ed = Editor::new();
+    ed.set_file_system(files);
+    edom_api::host::register(
+        &mut ed,
+        NativePackage {
+            manifest: || {
+                Manifest::new("dirs", "1.0.0", "Shows directories.")
+                    .power(edom_core::package::Power::service("open-directory"))
+            },
+            enable: enable_dirs,
+            disable: None,
+            on_set: None,
+        },
+    );
+    let kept = ed.open_file("/home/me/kept").unwrap();
+    ed.set_point(kept, 3).unwrap();
+    let origin = ed.create_buffer("notes");
+    ed.switch_to_buffer(origin).unwrap();
+    let window = ed.selected_window();
+    let before = ed.buffers();
+    let shown = |ed: &Editor| ed.window_buffer(window).unwrap();
+
+    run_keys(&mut ed, "C-x C-f");
+    let type_path = |ed: &mut Editor, text: &str| {
+        ed.run_command("delete-minibuffer-contents", None);
+        for c in text.chars() {
+            ed.handle_key(edom_core::KeyChord::char(c));
+        }
+    };
+    type_path(&mut ed, "/home/me/few");
+    assert_eq!(ed.buffer_name(shown(&ed)), Some("dir few"));
+    // One that was there is shown, not made, and has its point after.
+    type_path(&mut ed, "/home/me/kep");
+    assert_eq!(shown(&ed), kept);
+    // One with more entries than are listed at once is not shown.
+    type_path(&mut ed, "/home/me/man");
+    assert_eq!(shown(&ed), origin);
+    run_keys(&mut ed, "C-g");
+    assert_eq!(shown(&ed), origin);
+    assert_eq!(ed.buffer(kept).unwrap().point(), 3);
+    // Only the prompt's own buffer, which edom keeps, is new.
+    let left: Vec<_> = ed.buffers();
+    let new: Vec<_> = left.iter().filter(|b| !before.contains(b)).collect();
+    assert_eq!(new.len(), 1);
+    assert_eq!(ed.buffer_name(*new[0]), Some(" *minibuffer*"));
+}

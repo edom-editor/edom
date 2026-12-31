@@ -370,7 +370,6 @@ impl Chrome {
     }
 
     /// The box over the windows, when something is in it (R89).
-    #[cfg(test)]
     pub fn float(&self) -> Option<NodeId> {
         (self.floating != Floating::Nothing).then_some(self.float)
     }
@@ -475,14 +474,9 @@ impl Chrome {
         // As many rows as there are matches, up to the rows the setting gives of the text
         // area (decision 0047): the list shrinks to fit, and no match takes no row. A
         // picker's note (why there is nothing) takes one.
-        // Nothing is drawn over a page the system's web view shows, or a PDF.
-        let covered = editor.web_host()
-            && windows
-                .iter()
-                .any(|w| editor.is_web_page(w.buffer) || editor.is_pdf(w.buffer));
-        let placed = |placement: Placement| match covered || !frame.mode_line {
-            true => Placement::Bottom,
-            false => placement,
+        let placed = |placement: Placement| match frame.mode_line {
+            true => placement,
+            false => Placement::Bottom,
         };
         let prompt_at = placed(editor.prompt_placement());
         let preview_at = placed(editor.preview_placement());

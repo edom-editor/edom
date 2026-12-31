@@ -772,6 +772,18 @@ impl Text {
     }
 }
 
+/// Append `fragment` to `scene`, moved by `transform`; nothing if the fragment is empty.
+/// vello takes over an appended scene's flags. An empty one's say that no transform has to
+/// follow, so after glyphs, which leave their own transform behind, the next shape would be
+/// drawn where the glyphs are.
+pub(crate) fn append(scene: &mut Scene, fragment: &Scene, transform: Affine) {
+    let encoding = fragment.encoding();
+    if encoding.is_empty() && encoding.resources.glyph_runs.is_empty() {
+        return;
+    }
+    scene.append(fragment, Some(transform));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

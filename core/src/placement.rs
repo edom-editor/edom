@@ -65,23 +65,20 @@ pub(crate) fn install(ed: &mut Editor) {
              windows, which make room, as Emacs does; above, over the windows, just above the \
              mode line, the input staying at the bottom; center, the input and the candidates \
              in a box in the middle, as vertico-posframe; top, in a box at the top; side, in a \
-             box over the right half, so that a preview shows beside it. While a web page or a \
-             PDF is shown, which nothing can be drawn over, it is bottom.",
+             box over the right half, so that a preview shows beside it.",
         ),
         (
             PREVIEW,
             &["bottom", "above", "center", "top"],
             "Where the workspaces or buffers are shown for a moment after a step to another: \
              bottom, below the windows, which make room; above, over the windows, just above \
-             the mode line; center; or top. While a web page or a PDF is shown, which nothing \
-             can be drawn over, it is bottom.",
+             the mode line; center; or top.",
         ),
         (
             WHICH_KEY,
             &["bottom", "above"],
             "Where the keys that can come next are shown: bottom, below the windows, which \
-             make room; above, over the windows, just above the mode line. While a web page or \
-             a PDF is shown, which nothing can be drawn over, it is bottom.",
+             make room; above, over the windows, just above the mode line.",
         ),
     ];
     for (name, choices, doc) in settings {

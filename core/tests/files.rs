@@ -107,7 +107,11 @@ fn a_large_directory_is_listed_off_the_editors_thread() {
     }
     keys(&mut ed, "C-x C-f");
     edom_core::take_work();
-    type_str(&mut ed, "many/");
+    // Its preview, before it is entered, lists no more than it takes to see that it is large.
+    type_str(&mut ed, "many");
+    let listed = edom_core::take_work().dir_entries_listed;
+    assert!(listed <= 4 * 501, "{listed} entries listed for the preview");
+    type_str(&mut ed, "/");
     let listed = edom_core::take_work().dir_entries_listed;
     assert!(
         listed <= edom_core::SYNC_DIR_ENTRIES as u64,

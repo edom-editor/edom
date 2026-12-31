@@ -113,9 +113,10 @@ fn paint_preedit(
         &kurbo(x, y, x + width, y + m.line_h),
     );
     let at = Affine::translate((f64::from(x), f64::from(y + m.baseline)));
-    scene.append(
+    crate::text::append(
+        scene,
         text.styled_fragment(&keys, &[], color(theme.foreground)),
-        Some(at),
+        at,
     );
     let thick = scale.round().max(1.0);
     let under = (y + m.baseline + 2.0 * thick).min(y + m.line_h - thick);
@@ -293,13 +294,13 @@ impl PopupView {
                 let at = Affine::translate((f64::from(inner.x0 as f32 + pad), baseline));
                 let letter = kind.letter();
                 let tint = color(kind_color(theme, kind));
-                scene.append(text.styled_fragment(letter, &[], tint), Some(at));
+                crate::text::append(scene, text.styled_fragment(letter, &[], tint), at);
             }
             let label = capped_line(&row.text);
             let label_end = text_x + width_of(text, &label);
             if !label.is_empty() {
                 let at = Affine::translate((f64::from(text_x), baseline));
-                scene.append(text.styled_fragment(&label, &[], foreground), Some(at));
+                crate::text::append(scene, text.styled_fragment(&label, &[], foreground), at);
             }
             if !row.annotation.is_empty() {
                 let note = capped_line(&row.annotation);
@@ -311,7 +312,7 @@ impl PopupView {
                     let clip = kurbo(left, row_top, note_right, row_top + m.line_h);
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
                     let at = Affine::translate((f64::from(left), baseline));
-                    scene.append(text.styled_fragment(&note, &[], dim), Some(at));
+                    crate::text::append(scene, text.styled_fragment(&note, &[], dim), at);
                     scene.pop_layer();
                 }
             }

@@ -778,14 +778,22 @@ fn the_workspaces_are_shown_over_the_windows_or_always_at_the_top() {
             );
         }
     }
-    // Over a page of the system's web view nothing can be drawn: at the bottom.
-    let page = editor.create_buffer("page");
+    // In the same place over a page of the system's web view, which gets a hole there.
+    set(&mut editor, "preview-placement", "center");
+    editor.create_buffer("other");
     editor.set_web_host(true);
     editor.browse("https://example.test/").unwrap();
-    keys(&mut editor, "s-j s-k");
-    build(&mut view, &editor, 900, 600);
-    let web = editor.is_web_page(editor.current_buffer());
-    assert_eq!(view.chrome.float().is_none(), web, "{page}");
+    let mut places = Vec::new();
+    for key in ["s-j", "s-k"] {
+        keys(&mut editor, key);
+        build(&mut view, &editor, 900, 600);
+        let float = view.chrome.float().expect("a box");
+        let float = view.chrome_rect(float).unwrap();
+        assert_eq!(view.over_windows(), [Some(float), None]);
+        places.push((editor.is_web_page(editor.current_buffer()), float));
+    }
+    assert_ne!(places[0].0, places[1].0, "one of the two is the page");
+    assert_eq!(places[0].1, places[1].1);
     // Always at the top: the windows start below it, and a step shows nothing more.
     set(&mut editor, "workspace-preview", "strip");
     keys(&mut editor, "s-l");

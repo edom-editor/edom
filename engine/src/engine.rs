@@ -83,6 +83,10 @@ pub struct WebSurface {
     /// The part of `rect` to show: the box of the window's buffer as the last frame drew
     /// it. The same as `rect` but while a panel is up.
     pub clip: Rect,
+    /// Where the engine draws over the windows of its frame (a prompt's box, the which-key
+    /// panel), in the same pixels: the surface is to have holes there
+    /// (spec/engine/faces-themes.md#R89).
+    pub over: [Option<Rect>; 2],
     /// Whether it is to be shown. A page whose buffer is in no window of a workspace a
     /// frame shows is kept, hidden.
     pub visible: bool,
@@ -957,6 +961,7 @@ impl Engine {
                     frame: frame_id,
                     rect: kept.or(clip).unwrap_or(nothing),
                     clip: clip.unwrap_or(nothing),
+                    over: self.renderer.frame_over_windows(frame_id),
                     visible: clip.is_some(),
                     // The keyboard is the focused frame's.
                     has_keys: owner == Some(buffer) && frame_id == focused,

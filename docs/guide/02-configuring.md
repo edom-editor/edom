@@ -86,8 +86,6 @@ windows instead, which then stay in place:
 (setopt workspace-preview "strip")       ; the workspaces always at the top; or "row", "list", "none"
 ```
 
-Over a web page or a PDF nothing can be drawn, so there they stay at the bottom.
-
 `C-h v` describes a setting: its type, value, default, where it was set and what it is for.
 `M-x list-settings` lists them all. When `reload-init` finds that the init files no longer set
 a setting, it puts it back to its default.

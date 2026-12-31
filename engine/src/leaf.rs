@@ -654,7 +654,7 @@ fn paint_numbers(
         if let Some(batch) = cx.glyphs.as_deref_mut() {
             batch.line(&cx.text.line_glyphs(&label), origin(at), color);
         } else {
-            scene.append(cx.text.styled_fragment(&label, &[], color), Some(at));
+            crate::text::append(scene, cx.text.styled_fragment(&label, &[], color), at);
         }
         if cut {
             pop_clip(cx, scene);
@@ -957,7 +957,11 @@ pub(crate) fn paint_lines(
                 } else if row_spans.is_empty() {
                     draw_text(cx, scene, line, at);
                 } else {
-                    scene.append(cx.text.styled_fragment(line, &row_spans, default), Some(at));
+                    crate::text::append(
+                        scene,
+                        cx.text.styled_fragment(line, &row_spans, default),
+                        at,
+                    );
                 }
             }
             underline_ranges(
@@ -1276,7 +1280,7 @@ fn line_colors(
 fn draw_text(cx: &mut LeafContext<'_>, scene: &mut Scene, line: &str, at: Affine) {
     let color = cx.colors.text;
     if color == cx.text.foreground() {
-        scene.append(cx.text.line(line).fragment(), Some(at));
+        crate::text::append(scene, cx.text.line(line).fragment(), at);
     } else {
         cx.text.line(line).draw(scene, at, color);
     }

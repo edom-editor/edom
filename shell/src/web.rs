@@ -635,6 +635,12 @@ impl WebHost {
                 surface.id,
                 points(surface.rect),
                 points(surface.clip),
+                &surface
+                    .over
+                    .into_iter()
+                    .flatten()
+                    .map(points)
+                    .collect::<Vec<_>>(),
                 surface.visible,
             );
             if surface.has_keys && surface.visible {

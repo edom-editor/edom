@@ -41,7 +41,7 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventMask,
     NSEventModifierFlags, NSEventType, NSImage, NSMenu, NSMenuItem, NSPasteboard,
-    NSPasteboardTypeString, NSView, NSWindow, NSWindowStyleMask,
+    NSPasteboardTypeString, NSResponder, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie,
@@ -399,6 +399,128 @@ struct DelegateIvars {
     prelude: String,
     /// The view's profile: whose certificate pins apply.
     profile: String,
+}
+
+/// Core Graphics' opaque colour, as the runtime encodes it.
+#[repr(C)]
+struct CGColor {
+    _private: [u8; 0],
+}
+
+// SAFETY: The encoding `CGColorRef` has in Objective-C method signatures.
+unsafe impl objc2::RefEncode for CGColor {
+    const ENCODING_REF: objc2::Encoding =
+        objc2::Encoding::Pointer(&objc2::Encoding::Struct("CGColor", &[]));
+}
+
+declare_class!(
+    /// The view a web view or PDF view is cut off at, with holes where the host draws. It
+    /// keeps the holes and the size they were made for, in points from its top-left corner.
+    struct ClipView;
+
+    // SAFETY: `NSView` may be subclassed; the class is only used on the main thread, as
+    // its superclass; it does not implement `Drop`.
+    unsafe impl ClassType for ClipView {
+        #[inherits(NSResponder, NSObject)]
+        type Super = NSView;
+        type Mutability = mutability::MainThreadOnly;
+        const NAME: &'static str = "EdomClipView";
+    }
+
+    impl DeclaredClass for ClipView {
+        type Ivars = RefCell<(Vec<[f64; 4]>, [f64; 2])>;
+    }
+
+    unsafe impl ClipView {
+        /// A click in a hole is for the view below: the host's.
+        #[method_id(hitTest:)]
+        fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
+            // SAFETY: Property reads and a conversion between live views on the main
+            // thread; `hitTest:` takes a point in the superview's coordinates.
+            let (at, height, flipped) = unsafe {
+                let parent = self.superview();
+                (
+                    self.convertPoint_fromView(point, parent.as_deref()),
+                    self.bounds().size.height,
+                    self.isFlipped(),
+                )
+            };
+            let y = if flipped { at.y } else { height - at.y };
+            let in_hole = self
+                .ivars()
+                .borrow()
+                .0
+                .iter()
+                .any(|h| at.x >= h[0] && at.x < h[0] + h[2] && y >= h[1] && y < h[1] + h[3]);
+            if in_hole {
+                None
+            } else {
+                // SAFETY: The superclass's method, with the argument it was called with.
+                unsafe { msg_send_id![super(self), hitTest: point] }
+            }
+        }
+    }
+);
+
+impl ClipView {
+    fn new(mtm: MainThreadMarker, frame: NSRect) -> Retained<ClipView> {
+        let this = mtm.alloc::<ClipView>().set_ivars(RefCell::default());
+        // SAFETY: `initWithFrame:` is NSView's designated initializer.
+        unsafe { msg_send_id![super(this), initWithFrame: frame] }
+    }
+
+    /// Show nothing of the view in `holes`, which are in the points `clip`, this view's
+    /// place, is in.
+    fn set_holes(&self, clip: [f64; 4], holes: &[[f64; 4]]) {
+        let size = [clip[2].max(1.0), clip[3].max(1.0)];
+        let holes: Vec<[f64; 4]> = holes
+            .iter()
+            .map(|h| [h[0] - clip[0], h[1] - clip[1], h[2], h[3]])
+            .filter(|h| h[0] < size[0] && h[1] < size[1] && h[0] + h[2] > 0.0 && h[1] + h[3] > 0.0)
+            .collect();
+        {
+            let mut now = self.ivars().borrow_mut();
+            // Without holes there is no mask, whatever the size.
+            if now.0 == holes && (holes.is_empty() || now.1 == size) {
+                return;
+            }
+            *now = (holes.clone(), size);
+        }
+        let rect = |[x, y, w, h]: [f64; 4]| {
+            let y = if self.isFlipped() { y } else { size[1] - y - h };
+            NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
+        };
+        // SAFETY: Documented methods of CALayer, CATransaction and NSColor on the main
+        // thread with live arguments; `layer` is nil until the view has one. A mask shows
+        // its layer where the mask's sublayers are opaque. The colour lives as long as the
+        // autoreleased NSColor, and the layer retains it. Without the transaction Core
+        // Animation would fade the change in.
+        unsafe {
+            let layer: Option<Retained<AnyObject>> = msg_send_id![self, layer];
+            let Some(layer) = layer else {
+                return;
+            };
+            let transaction = objc2::class!(CATransaction);
+            let _: () = msg_send![transaction, begin];
+            let _: () = msg_send![transaction, setDisableActions: true];
+            if holes.is_empty() {
+                let _: () = msg_send![&*layer, setMask: std::ptr::null::<AnyObject>()];
+            } else {
+                let mask: Retained<AnyObject> = msg_send_id![objc2::class!(CALayer), layer];
+                let _: () = msg_send![&*mask, setFrame: rect([0.0, 0.0, size[0], size[1]])];
+                let black: Retained<AnyObject> = msg_send_id![objc2::class!(NSColor), blackColor];
+                let color: *const CGColor = msg_send![&*black, CGColor];
+                for part in crate::holes::around(size, &holes) {
+                    let shown: Retained<AnyObject> = msg_send_id![objc2::class!(CALayer), layer];
+                    let _: () = msg_send![&*shown, setFrame: rect(part)];
+                    let _: () = msg_send![&*shown, setBackgroundColor: color];
+                    let _: () = msg_send![&*mask, addSublayer: &*shown];
+                }
+                let _: () = msg_send![&*layer, setMask: &*mask];
+            }
+            let _: () = msg_send![transaction, commit];
+        }
+    }
 }
 
 declare_class!(
@@ -1379,7 +1501,7 @@ struct View {
     /// The web view's superview, a subview of the window's content view: the part of the
     /// web view that is shown. It is the web view's size but while the host shows only
     /// the top of the page (WV-0023).
-    clip: Retained<NSView>,
+    clip: Retained<ClipView>,
     web_view: Retained<WKWebView>,
     /// The web view's navigation delegate is a weak reference; this keeps it alive.
     _delegate: Retained<Delegate>,
@@ -1578,7 +1700,7 @@ impl WebViews {
             // The clip view cuts the web view off at its own bounds. Before macOS 14,
             // views clipped their subviews anyway.
             let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(100.0, 100.0));
-            let clip = NSView::initWithFrame(mtm.alloc(), frame);
+            let clip = ClipView::new(mtm, frame);
             clip.setWantsLayer(true);
             let can_clip: bool =
                 msg_send![&clip, respondsToSelector: objc2::sel!(setClipsToBounds:)];
@@ -1873,13 +1995,16 @@ impl WebViews {
     }
 
     /// [`WebViews::place_clipped`] in the window named `key` ([`WebViews::add_window`]):
-    /// a view shown in another window is moved there first.
+    /// a view shown in another window is moved there first. The view shows nothing and
+    /// takes no clicks in `holes`, in the same points as `clip`: what the host draws there
+    /// is seen (spec/engine/faces-themes.md#R89).
     pub fn place_in(
         &mut self,
         key: u64,
         view: ViewId,
         rect: [f64; 4],
         clip: [f64; 4],
+        holes: &[[f64; 4]],
         visible: bool,
     ) {
         let content = self.content_for(key);
@@ -1908,6 +2033,14 @@ impl WebViews {
         }
         let first = std::mem::replace(&mut self.host, content);
         self.place_clipped(view, rect, clip, visible);
+        let clip_view = match (self.views.get(&view), self.pdfs.get(&view)) {
+            (Some(found), _) => Some(&found.clip),
+            (None, Some(found)) => Some(&found.clip),
+            _ => None,
+        };
+        if let (Some(clip_view), true) = (clip_view, visible) {
+            clip_view.set_holes(clip, holes);
+        }
         self.host = first;
     }
 
@@ -8535,7 +8668,7 @@ struct PdfPageMap {
 
 struct PdfView {
     /// The view's superview, as a web view has (WV-0023).
-    clip: Retained<NSView>,
+    clip: Retained<ClipView>,
     view: Retained<AnyObject>,
     document: Retained<AnyObject>,
     delegate: Retained<PdfDelegate>,
@@ -8857,7 +8990,7 @@ impl WebViews {
             let _: () = msg_send![&*pdf_view, setDelegate: &*delegate];
             let _: () =
                 msg_send![&*pdf_view, setIdentifier: &*ns_string(&format!("{PDF_TAG}{view}"))];
-            let clip = NSView::initWithFrame(mtm.alloc(), frame);
+            let clip = ClipView::new(mtm, frame);
             clip.setWantsLayer(true);
             let can_clip: bool =
                 msg_send![&clip, respondsToSelector: objc2::sel!(setClipsToBounds:)];

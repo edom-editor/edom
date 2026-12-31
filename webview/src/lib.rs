@@ -16,6 +16,8 @@
 use std::path::PathBuf;
 
 pub mod guard;
+#[cfg(target_os = "macos")]
+mod holes;
 pub mod jar;
 pub mod legacy;
 pub mod open;

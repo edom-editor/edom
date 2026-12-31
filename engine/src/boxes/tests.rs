@@ -595,3 +595,38 @@ fn painting_draws_backgrounds_borders_text_and_calls_for_leaves() {
     assert!(hit.leaf);
     assert_eq!((hit.element, hit.local), (leaf, (10.0, 20.0)));
 }
+
+// spec: engine/faces-themes#R89
+#[test]
+fn a_box_after_an_empty_text_is_drawn_in_its_own_place() {
+    let mut text = Text::new(14.0, 1.0, Color::BLACK);
+    let mut draw = |empty: bool| {
+        let mut scene = Scene::new();
+        let at = vello::kurbo::Affine::translate((40.0, 60.0));
+        let line = text.styled_fragment("text", &[], Color::BLACK);
+        let nothing = Scene::new();
+        let square = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let fill = |scene: &mut Scene| {
+            let identity = vello::kurbo::Affine::IDENTITY;
+            scene.fill(
+                vello::peniko::Fill::NonZero,
+                identity,
+                Color::BLACK,
+                None,
+                &square,
+            );
+        };
+        fill(&mut scene);
+        crate::text::append(&mut scene, line, at);
+        if empty {
+            crate::text::append(&mut scene, &nothing, at);
+        }
+        fill(&mut scene);
+        let encoding = scene.encoding();
+        (encoding.path_tags.clone(), encoding.transforms.clone())
+    };
+    // An empty fragment leaves nothing behind: the second square has its transform still.
+    let (with, without) = (draw(true), draw(false));
+    assert_eq!(with.0.len(), without.0.len());
+    assert_eq!(with.1, without.1);
+}

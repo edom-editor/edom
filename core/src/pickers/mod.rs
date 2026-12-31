@@ -91,6 +91,10 @@ pub const PROJECTS_MAX: usize = 100;
 /// A file larger than this is not read to preview a match in it.
 pub const PREVIEW_MAX_FILE_SIZE: u64 = 1024 * 1024;
 
+/// A directory with more entries is not listed to preview it: each is read, on the editor's
+/// thread, as the selection moves over it.
+pub const PREVIEW_MAX_DIR_ENTRIES: usize = 500;
+
 /// What the window of a prompt showed when the prompt opened.
 pub(crate) struct Snapshot {
     buffer: BufferId,
@@ -900,6 +904,10 @@ impl Editor {
         let chain = self.minibuffer.opened_chain.clone();
         let path = self.prompt_opener_may_read(&opener, &chain, path)?;
         let metadata = self.broker.files().metadata(&path).ok()?;
+        if metadata.kind == FileKind::Dir {
+            // Another's preview would list what a link swapped in since names (R67).
+            return (!another).then(|| self.preview_directory(&path)).flatten();
+        }
         if metadata.kind != FileKind::File || metadata.len > PREVIEW_MAX_FILE_SIZE {
             return None;
         }
@@ -913,6 +921,39 @@ impl Editor {
                 let _ = self.remove_buffer(buffer);
                 return None;
             }
+        }
+        Some(buffer)
+    }
+
+    /// The buffer to preview directory `dir` in: as the package that shows directories
+    /// (dired) lists it. `None` without such a package, for a directory of more than
+    /// [`PREVIEW_MAX_DIR_ENTRIES`], and for one it cannot list.
+    fn preview_directory(&mut self, dir: &Path) -> Option<BufferId> {
+        if self.remote_target(dir).ok()?.is_some() {
+            return None;
+        }
+        let most = PREVIEW_MAX_DIR_ENTRIES;
+        if self.broker.files().list(dir, most + 1).ok()?.len() > most {
+            return None;
+        }
+        let before: Vec<(BufferId, usize)> = self
+            .buffers()
+            .into_iter()
+            .filter_map(|id| Some((id, self.buffer(id)?.point())))
+            .collect();
+        let buffer = self
+            .directory_buffer_in(self.current_workspace(), dir)
+            .ok()?;
+        let point = before.iter().find(|b| b.0 == buffer).map(|b| b.1);
+        let owner = self.point_owner(buffer);
+        let preview = self.pickers.preview.as_mut()?;
+        let known = buffer == preview.buffer
+            || preview.created.contains(&buffer)
+            || preview.borrowed.iter().any(|b| b.0 == buffer);
+        match point {
+            _ if known => {}
+            Some(point) => preview.borrowed.push((buffer, point, owner)),
+            None => preview.created.push(buffer),
         }
         Some(buffer)
     }

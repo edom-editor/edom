@@ -315,6 +315,11 @@ impl Panel {
             .expect("an element of this tree");
     }
 
+    /// The panel's element, while it is shown over the windows.
+    pub fn over_windows(&self) -> Option<NodeId> {
+        (self.visible && self.over.is_some()).then_some(self.element)
+    }
+
     /// Put the panel over the windows, its last row `over` pixels above the frame's bottom,
     /// or below them (spec/engine/faces-themes.md#R89).
     pub fn place(&mut self, tree: &mut Tree, over: Option<f32>) {

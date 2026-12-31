@@ -213,6 +213,14 @@ impl Renderer {
             .map_or(&[], |v| v.window_frames())
     }
 
+    /// Where `frame`'s last frame drew over its windows ([`crate::WebSurface::over`]).
+    pub fn frame_over_windows(&self, frame: edom_core::FrameId) -> [Option<Rect>; 2] {
+        std::iter::once(&self.view)
+            .chain(&self.parked)
+            .find(|v| v.frame_id() == frame)
+            .map_or([None; 2], |v| v.over_windows())
+    }
+
     /// The terminal panes `frame`'s last frame drew.
     pub fn frame_terminal_panes(&self, frame: edom_core::FrameId) -> &[TerminalPane] {
         std::iter::once(&self.view)

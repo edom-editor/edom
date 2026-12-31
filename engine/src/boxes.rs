@@ -1548,7 +1548,7 @@ impl InlineBox {
             self.fragment = Some(fragment);
         }
         if let Some(fragment) = &self.fragment {
-            scene.append(fragment, Some(transform));
+            crate::text::append(scene, fragment, transform);
         }
     }
 

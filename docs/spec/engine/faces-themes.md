@@ -677,8 +677,9 @@ Second pass (2026-11-21):
   over the right half of the windows and as tall as they allow. The box of `center` keeps
   its top edge as the matches change while there is room under it. `preview-placement`:
   `above`, `center` or `top`, for what R88 shows for a moment. `which-key-placement`:
-  `above`. While a window of the frame shows a page of the system's web view or a PDF,
-  which are above all the engine draws, all three MUST act as `bottom`.
+  `above`. A page of the system's web view and a PDF, which are above all the engine draws,
+  MUST have a hole where a list is drawn over them (`WebSurface::over`), so that the list is
+  in the same place over every buffer; a click in the hole is the list's.
 
 ## 5. State and persistence
 
@@ -897,7 +898,7 @@ Attackers of `docs/threat-model.md` that reach this part, and what each cannot d
 | R86 | `engine/src/engine.rs::tests::ranges_and_faces_that_change_without_a_key_change_the_fingerprint` (a definition; a package disabled bumps the same generation, unchecked by a test) |
 | R87 | untested (D26 resolved; no check reads the notices) |
 | R88 | `engine/src/view/tests/mode_line.rs::the_place_is_counted_in_the_windows_own_workspace`, `engine/src/view.rs::the_list_shows_for_a_moment_after_s_j_or_s_h` |
-| R89 | `engine/src/view/tests/prompt.rs::a_prompt_over_the_windows_leaves_them_in_place`, `engine/src/view/tests/prompt.rs::the_workspaces_are_shown_over_the_windows_or_always_at_the_top`, `engine/src/view/tests/prompt.rs::the_which_key_panel_is_shown_over_the_windows` |
+| R89 | `engine/src/view/tests/prompt.rs::a_prompt_over_the_windows_leaves_them_in_place`, `engine/src/view/tests/prompt.rs::the_workspaces_are_shown_over_the_windows_or_always_at_the_top`, `engine/src/view/tests/prompt.rs::the_which_key_panel_is_shown_over_the_windows`, `engine/src/boxes/tests.rs::a_box_after_an_empty_text_is_drawn_in_its_own_place`, `webview/src/holes.rs::the_parts_cover_all_but_the_holes_once` |
 
 Unchecked rules: R29, R51, R54, R58, R61, R65, R66, R77, R81, R82, R83 to R86, and the parts named
 above of R2, R3, R4, R6, R20, R23, R24, R28, R41, R46, R49, R50, R55, R56, R66, R70, R71,
