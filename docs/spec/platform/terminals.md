@@ -107,7 +107,8 @@ Effect `external` unless marked `local`. Keys are the defaults of `install` in
 | `terminal-previous-prompt`, `terminal-next-prompt` (local) | `terminal/normal` `C-p` `C-k` / `C-n` `C-j`; `terminal/emacs` `C-c C-p` / `C-c C-n` | R42 |
 | `terminal-previous-marked-prompt`, `terminal-next-marked-prompt` (local) | `terminal/normal` and `terminal/visual` `[ [` / `] ]` | R42 |
 | `terminal-yank-last-output` (local) | `terminal/normal` `g o`, `terminal` `C-c C-o` | R43 |
-| `terminal-follow-link` | `terminal/normal` `g x`, `terminal/emacs` `C-c RET` | R40 |
+| `terminal-follow-link` | `terminal/normal` `g x`, `terminal/emacs` `C-c RET`; a click on a link | R40, R180 |
+| `terminal-ret` | `terminal/normal` `RET` | R178 |
 | `terminal` | none | the workspace's `*terminal*`, started if not running |
 | `terminal-new` | `terminal/insert` and `terminal` `C-c C-t` | new terminal; prefix argument reads a name |
 | `terminal-other` | `C-c C-f` (both layers) | next terminal of the workspace, else `terminal` |
@@ -160,7 +161,8 @@ precedence `NODE_PRECEDENCE + 10`; `vterm-mode-map` is an alias of `terminal`.
 `Editor::terminal_grid`, `terminal_generation`, `terminal_rows_changed_since`,
 `terminal_cursor`, `terminal_modes`, `terminal_view`, `terminal_view_rows`,
 `terminal_shows_buffer`, `terminal_wheel_view`, `terminal_wheel`, `terminal_title`,
-`terminal_directory`, `terminal_remote_host`, `terminal_link_at`, `terminal_link_text_at`,
+`terminal_directory`, `terminal_remote_host`, `terminal_link_at`, `terminal_link_text_at`, `terminal_url_at`, `terminal_url_under`,
+`terminal_position_at`,
 `terminal_last_command`, `terminal_running_command`, `terminal_waiting`,
 `terminal_link_state`, `terminal_foreground`, `terminal_exit`, `is_terminal`, `terminals`.
 None of them waits on a thread, a lock held by a reader thread, or the network, except
@@ -365,12 +367,43 @@ does not do yet (Divergences D13 to D31).
   (compared case-insensitively by its first label), MUST become `terminal_remote_host`;
   when this machine's name is unknown no host is remote.
 - **R40** `terminal-follow-link` MUST fail with `No link at point` when point is on no
-  OSC 8 link. Otherwise, when the link's URI parses to a `file:` URL, or the text the
-  terminal shows for the link (the run of characters of that line with the same URI)
+  OSC 8 link and no URL (R179). Otherwise, when the link's URI is no URL (it is not
+  guessed at as `browse-url`'s input is) or has a scheme other than `http`, `https` and
+  `file`, it MUST fail and open nothing; when the link's URI parses to a `file:` URL, or the text the
+  terminal shows for the link (the run of characters of that line with the same URI, joined
+  to those of the rows above and below that go on with it when together they are the URI or
+  its beginning)
   names a host (a URL with scheme http, https or ftp, or a word that reads as a host name)
   other than the URL's host (compared lower-case, without a trailing dot and a leading
   `www.`), it MUST ask `Open TARGET? WHY.` and open only on yes; else it MUST open the URI
   as `browse-url` does and say `Following TARGET`.
+  Given a URI and the text shown for it as arguments, it MUST do the same with those, and
+  MUST refuse a URI that is not `http` or `https` with a host.
+- **R178** `terminal-ret` MUST open the link at point as R40 says when it is an OSC 8 link
+  or a URL (R179) whose scheme is `http` or `https`. With no such link there (a link of
+  another scheme included), with a count, or while an operator waits for its motion, it MUST
+  do what `evil-ret` does. No output of a program opens anything by itself.
+- **R179** The URL at a position is the text from `http://` or `https://` (in any case, not
+  after a letter or digit) to the first blank, control character, `<`, `>`, `"`, a backquote,
+  `{`, `}`, `|`, `\`, `^` or character beyond ASCII that is no letter or digit; to a closing
+  `)` or `]` that nothing in the URL opened; or to a `'` when one stands before the URL;
+  without any of `.,;:!?'*([` at its end. Rows that the terminal wrapped (soft wraps) MUST be
+  read as one line, on the screen and in the scrollback. Rows that the program broke itself
+  MUST be joined only when all of this holds: the URL reaches the end of its row's text; that
+  end is at most `PROGRAM_MARGIN` = 8 columns from the terminal's right edge and the next row
+  does not reach past it; every joined row but the last is one word and ends at the same
+  column; the joined rows after the first start at one column, not right of the URL's start;
+  the next row starts neither with a URL nor with a list's mark (a word with no letter or
+  digit, or digits and `.` or `)`, with more after it); and the joined URL is wider than such
+  a row, so that it had to be broken. A URL is followed over at most `URL_ROWS_MAX` = 32 rows
+  each way. The rows around the position alone are read, when it is asked about.
+- **R180** A click of the main button, with or without Command, on an OSC 8 link or URL that
+  R178 would open MUST open it by `terminal-follow-link` when the button comes up, in any
+  input state and whether or not the program takes the mouse (R37); it opens the address
+  that was there at the press. When the pointer moved to another character meanwhile it MUST
+  open nothing (the drag selects). The pointer MUST be a hand over such a link, except over
+  an OSC 8 link in the scrollback. A click or drag in a terminal MUST be placed by the grid's
+  cells and the lines its view shows.
 - **R41** A link in a scrollback line MUST be looked up in the library's own scrollback,
   counting from its end.
 - **R42** The prompt jumps MUST take a count (at least 1); the marked ones stop only at
@@ -1033,7 +1066,7 @@ no program (a restored terminal runs the terminal shell, R115).
 | `terminal-error` | `Cannot start a terminal: ERROR` | the session could not start |
 | `terminal-error` | the choke point's message | R12 |
 | `terminal-error` | `buffer ID is not a terminal`, `The terminal's program has exited` | R47 |
-| `terminal-error` | `No link at point` | R40 |
+| `terminal-error` | `No link at point`, `Not a URL: URI`, `Cannot open TARGET: no support for SCHEME: URLs` | R40 |
 | `terminal-error` | `No command output: the shell marks no prompts (OSC 133)` | R43 |
 | `terminal-error` | `This terminal's program runs in edom: it cannot be detached` | R51 |
 | `terminal-error` | `Terminal sessions are off` | attaching without a daemon |
@@ -1064,7 +1097,8 @@ no program (a restored terminal runs the terminal shell, R115).
   state (bounded by the scrollback limits and the 1 MiB continuation limit), titles
   (cleaned, R38), OSC 7 (length- and character-bounded, R39), OSC 8 (opened only through
   `browse-url`'s rules and asked about when the shown text names another host or the
-  target is a file, R40), notifications (512 bytes kept in the daemon, R85), and OSC 52
+  target is a file, R40), URLs in its text (opened only by the owner's key or click, `http`
+  and `https` only, R178 to R180), notifications (512 bytes kept in the daemon, R85), and OSC 52
   (ignored, R8). Pastes that a shell would run line by line are asked about (R27).
 - **The daemon's door.** Three checks must all pass: the socket is in a private directory
   (both sides check, R61, R117), the peer is the daemon's own uid (R66), and the hello
@@ -1175,7 +1209,10 @@ no program (a restored terminal runs the terminal shell, R115).
 | R37 | unchecked |
 | R38 | `core/tests/terminal.rs::directory_title_and_links_come_from_the_shell`; cleaning: `core/src/unicode.rs` tests (SEC-0101) |
 | R39 | `core/src/terminal.rs::tests::reported_directories_are_paths`, `core/src/terminal.rs::tests::reported_hosts_are_remote_unless_they_name_this_machine`, `core/tests/terminal.rs::directory_title_and_links_come_from_the_shell`, `core/tests/terminal.rs::a_reported_directory_that_looks_remote_starts_no_connection` |
-| R40 | `core/tests/terminal.rs::directory_title_and_links_come_from_the_shell`, `core/src/link_check.rs` tests; the `file:` question from a terminal unchecked end to end |
+| R40 | `core/tests/terminal.rs::directory_title_and_links_come_from_the_shell`, `core/tests/terminal_links.rs::no_other_scheme_opens`, `core/tests/terminal_links.rs::ret_on_a_hyperlink_opens_its_address`, `core/tests/terminal_links.rs::a_hyperlinks_text_goes_over_the_rows_it_is_broken_onto`, `core/src/link_check.rs` tests |
+| R178 | `core/tests/terminal_links.rs::ret_on_a_url_opens_it`, `core/tests/terminal_links.rs::ret_elsewhere_moves_down_as_before`, `core/tests/terminal_links.rs::no_other_scheme_opens`, `core/tests/terminal_links.rs::ret_on_a_hyperlink_opens_its_address` |
+| R179 | `core/tests/terminal_links.rs::a_url_ends_where_the_text_around_it_goes_on`, `core/tests/terminal_links.rs::a_url_the_terminal_wrapped_is_whole_from_every_row`, `core/tests/terminal_links.rs::a_url_the_program_broke_over_indented_rows_is_put_together`, `core/tests/terminal_links.rs::a_url_does_not_take_in_the_line_after_it` |
+| R180 | `engine/tests/terminal_live.rs::a_click_on_a_url_in_a_terminal_opens_it`, `engine/tests/terminal_live.rs::a_drag_from_a_url_in_a_terminal_selects_and_opens_nothing`, `engine/tests/terminal_live.rs::a_click_in_a_terminals_scrollback_is_on_what_is_seen_there`; the front end's part (the release, Command) unchecked |
 | R41 | unchecked (TERM-0012) |
 | R42, R43 | `core/tests/terminal.rs::prompt_jumps_land_on_prompt_rows_and_the_last_output_is_yanked` |
 | R44 | `core/tests/terminal.rs::the_last_commands_exit_code_is_kept` |
@@ -1307,7 +1344,8 @@ Sixth pass (2026-11-23): R170 was untested. Round 6:
 
 ## 10. Divergences
 
-- **D5 (security, unsure).** `terminal-follow-link` (R40) asks only for `file:` targets and
+- **D5 (security).** Resolved (TERM-0055): R40 refuses every scheme but `http`, `https` and
+  `file`. Was: `terminal-follow-link` (R40) asks only for `file:` targets and
   for shown-host mismatches; other schemes go to `browse-url`'s parsing, which this file
   does not bound. What `browse` does with a scheme such as `mailto:` or a custom scheme
   from a program's output is not specified here or tested from a terminal.

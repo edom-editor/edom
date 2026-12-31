@@ -9,11 +9,12 @@
 
 use std::time::Instant;
 
-use edom_core::{BufferId, Editor, EvilState};
+use edom_core::{BufferId, Editor, EvilState, TerminalLink, Value};
 use edom_lisp_host::SessionOutcome;
 
 use super::Engine;
 use crate::modeline::ModeLinePart;
+use crate::view::Hit;
 
 /// The name a package knows a part the core draws by ([`edom_core::package::service::ModeLineClick`]).
 fn part_name(part: ModeLinePart) -> &'static str {
@@ -134,7 +135,72 @@ impl Engine {
         if self.renderer.set_hover(target) {
             self.redraw = true;
         }
-        target.is_some()
+        target.is_some() || self.over_terminal_link(x, y)
+    }
+
+    /// What is under (`x`, `y`) of the last frame. A terminal's text is placed by its grid's
+    /// cells and the line its view starts at.
+    pub(super) fn hit(&mut self, x: f32, y: f32) -> Option<Hit> {
+        let hit = self.renderer.hit(&self.session.editor, x, y)?;
+        if let Some((buffer, offset, _)) = self.terminal_text_at(x, y) {
+            if matches!(hit, Hit::Text { node, .. } if node == buffer) {
+                return Some(Hit::Text {
+                    node: buffer,
+                    offset,
+                });
+            }
+        }
+        Some(hit)
+    }
+
+    /// The terminal whose grid is under (`x`, `y`), the position of its text there, and
+    /// whether a character is there.
+    fn terminal_text_at(&self, x: f32, y: f32) -> Option<(BufferId, usize, bool)> {
+        let window = self.renderer.window_at(x, y)?;
+        let panes = self.renderer.terminal_panes();
+        let pane = panes.iter().find(|pane| pane.window == window)?;
+        let shown = self.terminals.get(&pane.buffer)?;
+        let (cell_w, cell_h) = self.renderer.terminal_cell_size();
+        let column = (x - pane.rect.x as f32).max(0.0) / cell_w.max(1) as f32;
+        let row = (y - pane.rect.y as f32 + shown.offset).max(0.0) / cell_h.max(1) as f32;
+        let top = shown.view.as_ref().map(|view| view.top);
+        let cell = (column as usize, row as usize);
+        let editor = &self.session.editor;
+        let (offset, on_text) = editor.terminal_position_at(pane.buffer, top, cell)?;
+        Some((pane.buffer, offset, on_text))
+    }
+
+    /// The link of a terminal's text under (`x`, `y`): what a click there opens.
+    pub(super) fn terminal_link_under(&self, x: f32, y: f32) -> Option<TerminalLink> {
+        let (buffer, offset, _) = self.terminal_text_at(x, y).filter(|at| at.2)?;
+        self.session.editor.terminal_url_at(buffer, offset)
+    }
+
+    /// Whether the pointer at (`x`, `y`) is over a link of a terminal's text, with nothing
+    /// of the interface over it. Looks at the rows around that position only.
+    fn over_terminal_link(&mut self, x: f32, y: f32) -> bool {
+        self.session.editor.minibuffer().is_none()
+            && self
+                .terminal_text_at(x, y)
+                .filter(|at| at.2)
+                .is_some_and(|(buffer, offset, _)| {
+                    self.session.editor.terminal_url_under(buffer, offset)
+                })
+            && matches!(self.hit(x, y), Some(Hit::Text { .. }))
+    }
+
+    /// Open the link the main button went down on, if the pointer has not left it: the
+    /// address seen at the press, whatever the program has drawn there since.
+    pub(super) fn open_pressed_link(&mut self) -> Option<SessionOutcome> {
+        let TerminalLink { uri, text } = self.pressed_link.take()?;
+        let args = vec![Value::Str(uri), Value::Str(text)];
+        let outcome = self
+            .session
+            .run_command_with_args("terminal-follow-link", args);
+        self.serve_requests();
+        self.sync_which_key(Instant::now());
+        self.redraw = true;
+        Some(outcome)
     }
 
     /// The pointer left the window: nothing is under it.

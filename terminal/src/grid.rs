@@ -117,6 +117,17 @@ impl GridRow {
         self.text.trim_end_matches(' ')
     }
 
+    /// Whether the row's text runs on into the next row: a soft wrap whose last column is
+    /// not blank, so that the last character of [`GridRow::line`] and the first of the next
+    /// row are neighbours.
+    pub fn runs_on(&self) -> bool {
+        self.wrap
+            && self.cells.last().is_some_and(|cell| {
+                cell.width != Width::Narrow
+                    || !self.cell_text(self.cells.len() - 1).trim().is_empty()
+            })
+    }
+
     /// The address of the link over column `x`, if there is one.
     pub fn link_at(&self, x: u16) -> Option<&str> {
         self.links

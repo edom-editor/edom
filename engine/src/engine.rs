@@ -150,6 +150,9 @@ pub struct Engine {
     /// Where the main button went down on text, while it is held: dragging from there
     /// selects, as visual state does (EN-0019).
     text_drag: Option<TextDrag>,
+    /// The link of a terminal's text the main button went down on, until the pointer moves
+    /// to another character or the button comes up, which opens it (TERM-0055).
+    pressed_link: Option<edom_core::TerminalLink>,
     /// The size, fingerprint and redraw flag of the frames not drawn now (WIN-0018); the
     /// fields above are those of the renderer's frame.
     parked: std::collections::HashMap<edom_core::FrameId, ParkedFrame>,
@@ -299,6 +302,7 @@ impl Engine {
             web_rest: std::collections::HashMap::new(),
             borders: crate::border::BorderDrag::default(),
             text_drag: None,
+            pressed_link: None,
             parked: std::collections::HashMap::new(),
         }
     }
@@ -571,7 +575,8 @@ impl Engine {
     /// Feed one click at (`x`, `y`) of the last frame, in frame pixels. A click in a window
     /// that is not the selected one selects it first. A click on a link of a page follows
     /// it (the command `follow-link`, as `RET` on the link would); a click on text puts
-    /// point there. Returns the outcome of the command if one ran.
+    /// point there, and one on a link of a terminal's text opens it when the button comes up
+    /// ([`Engine::text_drag_release`]). Returns the outcome of the command if one ran.
     pub fn click(&mut self, x: f32, y: f32) -> Option<SessionOutcome> {
         self.click_at(x, y, Instant::now())
     }
@@ -580,7 +585,9 @@ impl Engine {
     pub fn click_at(&mut self, x: f32, y: f32, received: Instant) -> Option<SessionOutcome> {
         self.tell_clock(received);
         self.restart_blink(received);
-        let hit = self.renderer.hit(&self.session.editor, x, y)?;
+        self.pressed_link = None;
+        let hit = self.hit(x, y)?;
+        let link = self.terminal_link_under(x, y);
         self.redraw = true;
         let editor = &mut self.session.editor;
         if editor.minibuffer().is_some() {
@@ -601,6 +608,7 @@ impl Engine {
                 if editor.evil_state().is_some_and(|state| state.is_visual()) {
                     editor.evil_set_state(EvilState::Normal);
                 }
+                self.pressed_link = link;
                 if editor.set_position(Position::new(node, offset)).is_ok() {
                     self.text_drag = Some(TextDrag {
                         node,
@@ -1623,7 +1631,16 @@ impl Engine {
         let Some(drag) = self.text_drag else {
             return false;
         };
-        let Some(Hit::Text { node, offset }) = self.renderer.hit(&self.session.editor, x, y) else {
+        let hit = self.hit(x, y);
+        let anchor = Hit::Text {
+            node: drag.node,
+            offset: drag.anchor,
+        };
+        if hit != Some(anchor) {
+            // A drag, not a click on a link.
+            self.pressed_link = None;
+        }
+        let Some(Hit::Text { node, offset }) = hit else {
             return false;
         };
         if node != drag.node {
@@ -1649,9 +1666,12 @@ impl Engine {
         true
     }
 
-    /// The main button came up: a drag over text ends, its selection staying.
-    pub fn text_drag_release(&mut self) {
+    /// The main button came up: a drag over text ends, its selection staying. When it was
+    /// no drag but a click on a link of a terminal's text, the link is opened; returns the
+    /// outcome of that command.
+    pub fn text_drag_release(&mut self) -> Option<SessionOutcome> {
         self.text_drag = None;
+        self.open_pressed_link()
     }
 
     /// Whether a border between windows is being dragged.
