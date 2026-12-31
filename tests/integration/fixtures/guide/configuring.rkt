@@ -6,6 +6,10 @@
 
 (setopt candidate-rows 12)
 (setopt edom-helia-author "Ada")          ; a package's setting, PACKAGE-NAME
+(setopt prompt-placement "center")       ; or "above", "top", "side"; "bottom" by default
+(setopt preview-placement "center")      ; the workspaces or buffers after a step to another
+(setopt which-key-placement "above")     ; the keys that can come next
+(setopt workspace-preview "strip")       ; the workspaces always at the top; or "row", "list", "none"
 
 (define-command narrow-fill #:effect local
   "Fill at 60 columns in this buffer only."

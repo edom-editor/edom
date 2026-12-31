@@ -692,7 +692,7 @@ fn a_prompt_over_the_windows_leaves_them_in_place() {
     let mut view = View::new(1.0);
     let mut editor = editor_with("one\ntwo\n");
     build(&mut view, &editor, 900, 600);
-    let frame = view.window_frames()[0].clone();
+    let frame = view.window_frames()[0];
     let echo = view.echo_rect().unwrap();
     keys(&mut editor, "M-x");
     build(&mut view, &editor, 900, 600);
@@ -704,7 +704,7 @@ fn a_prompt_over_the_windows_leaves_them_in_place() {
     for at in ["above", "center", "top", "side"] {
         set(&mut editor, "prompt-placement", at);
         build(&mut view, &editor, 900, 600);
-        let now = view.window_frames()[0].clone();
+        let now = view.window_frames()[0];
         assert_eq!(
             (now.rect, now.mode_line),
             (frame.rect, frame.mode_line),
@@ -754,7 +754,7 @@ fn the_workspaces_are_shown_over_the_windows_or_always_at_the_top() {
     let mut editor = editor_with("one\n");
     editor.set_evil(true);
     build(&mut view, &editor, 900, 600);
-    let frame = view.window_frames()[0].clone();
+    let frame = view.window_frames()[0];
     keys(&mut editor, "s-L");
     for at in ["above", "center", "top"] {
         set(&mut editor, "preview-placement", at);
@@ -763,7 +763,7 @@ fn the_workspaces_are_shown_over_the_windows_or_always_at_the_top() {
             build(&mut view, &editor, 900, 600);
             assert_eq!(view.strip_texts().is_empty(), !strip, "{at} {key}");
             assert_eq!(view.row_texts().is_empty(), strip, "{at} {key}");
-            let now = view.window_frames()[0].clone();
+            let now = view.window_frames()[0];
             assert_eq!(
                 (now.rect, now.mode_line),
                 (frame.rect, frame.mode_line),
@@ -801,7 +801,7 @@ fn the_which_key_panel_is_shown_over_the_windows() {
     let mut view = View::new(1.0);
     let mut editor = editor_with("one\n");
     build(&mut view, &editor, 900, 600);
-    let frame = view.window_frames()[0].clone();
+    let frame = view.window_frames()[0];
     editor.handle_key("C-x".parse().unwrap());
     view.set_which_key(editor.which_key());
     set(&mut editor, "which-key-placement", "above");
