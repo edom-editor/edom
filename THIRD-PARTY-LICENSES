@@ -20,7 +20,7 @@ edom uses it under any one of them; every text the part ships is reproduced belo
 - translate-c (Zig contributors): MIT (build tool only)
 - Aro (Veikka Tuominen): MIT; Unicode data under Unicode-3.0 (build tool only (C front end of translate-c))
 
-2. Rust crates (319), by licence
+2. Rust crates (320), by licence
 --------------------------------
 
 MIT OR Apache-2.0 (125):
@@ -110,11 +110,12 @@ Zlib OR Apache-2.0 OR MIT (9):
   objc2-core-graphics 0.3.2, objc2-core-text 0.3.2, objc2-io-surface 0.3.2,
   objc2-metal 0.3.2, objc2-quartz-core 0.3.2
 
+Apache-2.0 (4):
+  codespan-reporting 0.13.1, spirv 0.4.0+sdk-1.4.341.0, tree-sitter-antt 0.1.0,
+  winit 0.30.13
+
 Unlicense OR MIT (4):
   aho-corasick 1.1.5, byteorder 1.5.0, memchr 2.8.3, termcolor 1.4.1
-
-Apache-2.0 (3):
-  codespan-reporting 0.13.1, spirv 0.4.0+sdk-1.4.341.0, winit 0.30.13
 
 ISC (3):
   libloading 0.8.9, rustls-webpki 0.103.17, untrusted 0.9.0
@@ -726,7 +727,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ============================================================================================
-Shipped by: arrayvec 0.7.8, atomic_refcell 0.1.14, autocfg 1.5.1, base64 0.22.1, bit-set 0.10.0, bit-vec 0.9.1, bitflags 1.3.2, bitflags 2.13.2, bytemuck 1.25.2, bytemuck_derive 1.12.1, cc 1.11.2, cfg-if 1.0.5, codespan-reporting 0.13.1, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2, core-graphics-types 0.1.3, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, displaydoc 0.2.7, document-features 0.2.12, either 1.19.0, encoding_rs 0.8.44, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, fastrand 2.5.0, find-msvc-tools 0.1.15, flate2 1.1.11, fnv 1.0.7, fontique 0.13.0, form_urlencoded 1.2.2, getopts 0.2.24, glow 0.17.0, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, html5ever 0.40.1, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.14.0, jobserver 0.1.35, khronos-egl 6.0.0, kurbo 0.13.1, lock_api 0.4.14, log 0.4.35, malloc_size_of_derive 0.1.3, markup5ever 0.40.0, markup5ever_rcdom 0.40.1+unofficial, mime 0.3.18, multiversion_no_op 1.0.0, num-derive 0.4.2, num-integer 0.1.47, num-traits 0.2.19, num_cpus 1.17.0, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, parlance 0.1.1, parley 0.13.0, parley_data 0.13.0, peniko 0.6.1, percent-encoding 2.3.2, pkg-config 0.3.34, png 0.18.1, pollster 1.0.1, polycool 0.4.0, presser 0.3.1, raw-window-metal 1.1.0, rayon 1.12.0, rayon-core 1.13.0, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, renderdoc-sys 1.1.0, rustc-hash 1.1.0, rustc_version 0.4.1, rustix 1.1.6, rustls 0.23.46, scopeguard 1.2.0, servo_arc 0.5.0, siphasher 1.0.4, smallbitvec 2.6.1, smallvec 1.16.5, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, string_cache 0.11.0, string_cache_codegen 0.11.2, stylo_malloc_size_of 0.22.0, tendril 0.5.1, unicode-width 0.2.3, unicode_names2 1.3.0, unicode_names2_generator 1.3.0, ureq 2.12.1, url 2.5.8, utf8_iter 1.1.0, utf_types 1.0.0, version_check 0.9.5, web_atoms 0.3.0, xml5ever 0.40.0, zeroize 1.9.1, Highway
+Shipped by: arrayvec 0.7.8, atomic_refcell 0.1.14, autocfg 1.5.1, base64 0.22.1, bit-set 0.10.0, bit-vec 0.9.1, bitflags 1.3.2, bitflags 2.13.2, bytemuck 1.25.2, bytemuck_derive 1.12.1, cc 1.11.2, cfg-if 1.0.5, codespan-reporting 0.13.1, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.23.2, core-graphics-types 0.1.3, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, displaydoc 0.2.7, document-features 0.2.12, either 1.19.0, encoding_rs 0.8.44, equivalent 1.0.3, errno 0.3.15, euclid 0.22.14, fastrand 2.5.0, find-msvc-tools 0.1.15, flate2 1.1.11, fnv 1.0.7, fontique 0.13.0, form_urlencoded 1.2.2, getopts 0.2.24, glow 0.17.0, hashbrown 0.16.1, hashbrown 0.17.1, heck 0.5.0, html5ever 0.40.1, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.14.2, itertools 0.14.0, jobserver 0.1.35, khronos-egl 6.0.0, kurbo 0.13.1, lock_api 0.4.14, log 0.4.35, malloc_size_of_derive 0.1.3, markup5ever 0.40.0, markup5ever_rcdom 0.40.1+unofficial, mime 0.3.18, multiversion_no_op 1.0.0, num-derive 0.4.2, num-integer 0.1.47, num-traits 0.2.19, num_cpus 1.17.0, once_cell 1.21.4, parking_lot 0.12.5, parking_lot_core 0.9.12, parlance 0.1.1, parley 0.13.0, parley_data 0.13.0, peniko 0.6.1, percent-encoding 2.3.2, pkg-config 0.3.34, png 0.18.1, pollster 1.0.1, polycool 0.4.0, presser 0.3.1, raw-window-metal 1.1.0, rayon 1.12.0, rayon-core 1.13.0, regex 1.13.1, regex-automata 0.4.18, regex-syntax 0.8.11, renderdoc-sys 1.1.0, rustc-hash 1.1.0, rustc_version 0.4.1, rustix 1.1.6, rustls 0.23.46, scopeguard 1.2.0, servo_arc 0.5.0, siphasher 1.0.4, smallbitvec 2.6.1, smallvec 1.16.5, smol_str 0.2.2, stable_deref_trait 1.2.1, static_assertions 1.1.0, string_cache 0.11.0, string_cache_codegen 0.11.2, stylo_malloc_size_of 0.22.0, tendril 0.5.1, tree-sitter-antt 0.1.0, unicode-width 0.2.3, unicode_names2 1.3.0, unicode_names2_generator 1.3.0, ureq 2.12.1, url 2.5.8, utf8_iter 1.1.0, utf_types 1.0.0, version_check 0.9.5, web_atoms 0.3.0, xml5ever 0.40.0, zeroize 1.9.1, Highway
 ============================================================================================
 
                               Apache License
@@ -7531,6 +7532,23 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+============================================================================================
+Shipped by: tree-sitter-antt 0.1.0
+============================================================================================
+
+tree-sitter-antt
+Copyright 2026 Anthropic PBC
+
+This product includes software developed at Anthropic PBC: the grammar, scanner, queries,
+tests and words.json are AnTT's, from antt/editors/tree-sitter and antt/tools/words of
+https://github.com/anthropics/rattle (commit 3237c1496bb7566637d2bacf51c67d8c984d4e56),
+under the Apache License 2.0 (LICENSE).
+
+Changes made here: grammar.js reads words.json from beside it (./words.json) instead of
+../../tools/words/words.json; the generated parser (src/parser.c, src/grammar.json,
+src/node-types.json, src/tree_sitter/), made with tree-sitter 0.26.8, is kept in the tree;
+a Rust binding (Cargo.toml, bindings/rust/) is added, after tree-sitter's own template.
 
 ============================================================================================
 Shipped by: tree-sitter-bash 0.25.1
