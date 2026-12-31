@@ -658,7 +658,8 @@ The core calls them only as `window.__edom && __edom.NAME(ARGS)` in a `WebComman
 - **R88.** `set-history` and `set-history-keep-searches` take `yes on t true` or `no off nil
   false` (or a boolean); turning recording off keeps what is there.
 - **R89.** The URL prompt of `browse-url`, `browse-url-new-buffer` and `browse-history`
-  starts with empty input. It offers, after the typed text itself (only for `browse-url*`, read as `parse_location`
+  starts with empty input, but for `browse-url`'s from a page, which starts with the
+  page's URL, point at its end. It offers, after the typed text itself (only for `browse-url*`, read as `parse_location`
   reads it), the open page buffers of the workspace (most recent first, not the one the
   prompt was opened from), the bookmarks (R92), then the history, one candidate per URL in
   that order of precedence. Matching and ranking run on the thread `edom-url-match`.
@@ -1611,7 +1612,7 @@ windowed (WV-0058): they run with a real WKWebView and are not part of a headles
 | R86 | `core/tests/history.rs::past_the_most_kept_the_least_wanted_pages_go` |
 | R87 | `core/tests/history.rs::entries_are_deleted_and_the_history_cleared_after_a_yes` |
 | R88 | `core/tests/history.rs::history_off_records_nothing_and_keeps_what_there_is` |
-| R89 | `core/tests/history.rs::what_is_typed_comes_first_and_ret_does_what_it_did`, edom-bookmark's the_typed_candidate_says_what_it_is, `an_open_page_is_switched_to`, `a_prompt_from_a_private_page_shows_the_history_but_records_nothing`, `core/tests/history.rs::both_location_prompts_start_empty_on_a_page` |
+| R89 | `core/tests/history.rs::what_is_typed_comes_first_and_ret_does_what_it_did`, edom-bookmark's the_typed_candidate_says_what_it_is, `an_open_page_is_switched_to`, `a_prompt_from_a_private_page_shows_the_history_but_records_nothing`, `core/tests/history.rs::a_pages_prompt_starts_with_its_address_and_a_new_buffers_is_empty` |
 | R90 | `core/tests/history.rs::words_match_in_any_order_and_as_initials`, edom-bookmark's frequent_and_recent_pages_rank_first_and_bookmarks_a_little_higher, `tab_puts_the_best_match_into_the_input`; `core/src/history/prompt.rs::tests::urls_are_matched_without_scheme_and_www`, `words_match_in_any_order_in_the_url_or_the_title`, `the_start_of_a_url_does_better_than_its_middle` |
 | R91 | `core/tests/history.rs::browse_history_opens_a_page_and_forgets_one_with_c_dot_d`, `an_open_page_is_switched_to` |
 | R92 | edom-bookmark's frequent_and_recent_pages_rank_first_and_bookmarks_a_little_higher (candidates); keywords: `core/tests/web_bar.rs::words_are_searched_with_the_default_engine_and_hosts_are_opened` in part. `%S` is unchecked. |

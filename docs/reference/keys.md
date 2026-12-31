@@ -638,6 +638,7 @@ In the minibuffer, in insert state.
 | `M-A` | `minibuffer` | `marginalia-cycle` | Cycle the annotations of the open prompt's category between detailed, brief and none, as marginalia's marginalia-cycle does. |
 | `M-n` | `minibuffer` | `next-history-element` | Replace the input with the next (newer) answer of the prompt's history; past the newest, the input as it was typed. |
 | `M-p` | `minibuffer` | `previous-history-element` | Replace the input with the previous (older) answer of the prompt's history, with a count that many answers back. |
+| `s-DEL` | `minibuffer` | `delete-minibuffer-contents` | Delete everything typed in the prompt. |
 | `M-RET` | `minibuffer` | `exit-minibuffer-with-input` | Accept the input as typed, whatever is selected. |
 | `M-DEL` | `minibuffer` | `minibuffer-delete-word-or-directory` | Delete the word before point; in a file name, back to the / before it, and at the end of one that ends in /, its last directory (vertico-directory-delete-word). |
 | `C-. E` | `minibuffer` | `embark-export` | Leave the prompt and put the candidates it shows into a new buffer, one to a line, in its order: a search's are all its matches, not only those shown. |

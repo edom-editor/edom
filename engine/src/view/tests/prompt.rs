@@ -680,3 +680,135 @@ fn candidates_take_a_share_of_the_text_area_or_a_number_of_rows() {
         "{fifth}"
     );
 }
+
+fn set(editor: &mut Editor, name: &str, value: &str) {
+    let value = edom_core::Value::Str(value.to_owned());
+    editor.set_setting(name, value).unwrap();
+}
+
+// spec: engine/faces-themes#R89
+#[test]
+fn a_prompt_over_the_windows_leaves_them_in_place() {
+    let mut view = View::new(1.0);
+    let mut editor = editor_with("one\ntwo\n");
+    build(&mut view, &editor, 900, 600);
+    let frame = view.window_frames()[0].clone();
+    let echo = view.echo_rect().unwrap();
+    keys(&mut editor, "M-x");
+    build(&mut view, &editor, 900, 600);
+    assert!(
+        view.window_frames()[0].rect.height < frame.rect.height,
+        "bottom: the windows make room"
+    );
+    let mode = frame.mode_line.unwrap();
+    for at in ["above", "center", "top", "side"] {
+        set(&mut editor, "prompt-placement", at);
+        build(&mut view, &editor, 900, 600);
+        let now = view.window_frames()[0].clone();
+        assert_eq!(
+            (now.rect, now.mode_line),
+            (frame.rect, frame.mode_line),
+            "{at}"
+        );
+        let rows = rects(&view).rows;
+        assert!(rows.len() > 3, "{at}: {rows:?}");
+        let (first, last) = (rows[0], rows[rows.len() - 1]);
+        assert!(last.y + last.height <= mode.y, "{at}: {last:?} {mode:?}");
+        let input = view.echo_rect().unwrap();
+        match at {
+            "above" => assert_eq!(input, echo),
+            _ => assert!(input.y < first.y && input.x == first.x, "{at}: {input:?}"),
+        }
+        match at {
+            "center" | "top" => assert!(first.x > 0 && first.x + first.width < 900, "{first:?}"),
+            "side" => assert!(first.x >= 450),
+            _ => {}
+        }
+        // A click there is the list's, not the text's under it.
+        let (x, y) = (first.x as f32 + 40.0, first.y as f32 + 4.0);
+        assert!(
+            matches!(view.hit(&editor, x, y), Some(Hit::Chrome { .. })),
+            "{at}"
+        );
+        assert!(view.cursor_rect().is_some(), "{at}: the input's cursor");
+    }
+    // Fewer matches: the box keeps its top edge, and the input its place.
+    set(&mut editor, "prompt-placement", "center");
+    build(&mut view, &editor, 900, 600);
+    let input = view.echo_rect().unwrap();
+    keys(&mut editor, "f o r w a r d - c h");
+    build(&mut view, &editor, 900, 600);
+    assert_eq!(view.echo_rect().unwrap(), input);
+    // Closed, everything is back at the bottom.
+    keys(&mut editor, "C-g");
+    build(&mut view, &editor, 900, 600);
+    assert_eq!(view.echo_rect().unwrap(), echo);
+    assert_eq!(view.window_frames()[0].rect, frame.rect);
+    assert!(view.chrome.float().is_none());
+}
+
+// spec: engine/faces-themes#R88, engine/faces-themes#R89
+#[test]
+fn the_workspaces_are_shown_over_the_windows_or_always_at_the_top() {
+    let mut view = View::new(1.0);
+    let mut editor = editor_with("one\n");
+    editor.set_evil(true);
+    build(&mut view, &editor, 900, 600);
+    let frame = view.window_frames()[0].clone();
+    keys(&mut editor, "s-L");
+    for at in ["above", "center", "top"] {
+        set(&mut editor, "preview-placement", at);
+        for (key, strip) in [("s-h", true), ("s-j", false)] {
+            keys(&mut editor, key);
+            build(&mut view, &editor, 900, 600);
+            assert_eq!(view.strip_texts().is_empty(), !strip, "{at} {key}");
+            assert_eq!(view.row_texts().is_empty(), strip, "{at} {key}");
+            let now = view.window_frames()[0].clone();
+            assert_eq!(
+                (now.rect, now.mode_line),
+                (frame.rect, frame.mode_line),
+                "{at}"
+            );
+            let float = view.chrome.float().expect("a box");
+            let float = view.chrome_rect(float).unwrap();
+            let mode = frame.mode_line.unwrap();
+            assert!(
+                float.height > 0 && float.y + float.height <= mode.y,
+                "{at}: {float:?}"
+            );
+        }
+    }
+    // Over a page of the system's web view nothing can be drawn: at the bottom.
+    let page = editor.create_buffer("page");
+    editor.set_web_host(true);
+    editor.browse("https://example.test/").unwrap();
+    keys(&mut editor, "s-j s-k");
+    build(&mut view, &editor, 900, 600);
+    let web = editor.is_web_page(editor.current_buffer());
+    assert_eq!(view.chrome.float().is_none(), web, "{page}");
+    // Always at the top: the windows start below it, and a step shows nothing more.
+    set(&mut editor, "workspace-preview", "strip");
+    keys(&mut editor, "s-l");
+    build(&mut view, &editor, 900, 600);
+    assert_eq!(view.chrome.top_strip_len(), 2);
+    assert!(view.strip_texts().is_empty());
+    assert!(view.window_frames()[0].rect.y > frame.rect.y);
+}
+
+// spec: engine/faces-themes#R89
+#[test]
+fn the_which_key_panel_is_shown_over_the_windows() {
+    let mut view = View::new(1.0);
+    let mut editor = editor_with("one\n");
+    build(&mut view, &editor, 900, 600);
+    let frame = view.window_frames()[0].clone();
+    editor.handle_key("C-x".parse().unwrap());
+    view.set_which_key(editor.which_key());
+    set(&mut editor, "which-key-placement", "above");
+    build(&mut view, &editor, 900, 600);
+    let panel = view.which_key_rect().expect("the panel");
+    let mode = frame.mode_line.unwrap();
+    assert_eq!(view.window_frames()[0].rect, frame.rect);
+    assert!(panel.y.abs_diff(0) > 0 && (panel.y + panel.height).abs_diff(mode.y) <= 1);
+    assert_eq!(panel.width, 900);
+}

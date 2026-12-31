@@ -26,7 +26,8 @@
 //! waiting), as tabspaces and persp-mode do (decision 0022).
 
 use edom_core::{
-    BufferId, Editor, Minibuffer, NodeId, Tree, WindowLayout, WindowView, WorkspacePreview,
+    BufferId, Editor, Minibuffer, NodeId, Placement, Tree, WindowLayout, WindowView,
+    WorkspacePreview,
 };
 
 use crate::leaf::one_line;
@@ -64,6 +65,16 @@ enum Transient {
     List(Vec<ListItem>),
     /// The workspaces side by side, as s-h and s-l move along them.
     Row(Vec<RowMark>),
+}
+
+/// What the box over the windows holds (R89).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Floating {
+    Nothing,
+    /// The candidates or the row of workspaces; the echo line is at the bottom.
+    List,
+    /// The input, and the candidates under it.
+    Prompt,
 }
 
 /// One candidate row: a cell in each of the two columns.
@@ -107,6 +118,15 @@ pub(crate) struct Chrome {
     /// The row of workspaces after s-h and s-l (R88), and its marks.
     strip: NodeId,
     marks: Vec<Span>,
+    /// The workspaces always at the top, when `workspace-preview` is `strip`.
+    top_strip: NodeId,
+    top_marks: Vec<Span>,
+    minibuffer: NodeId,
+    /// The box over the windows (R89), and what it holds: the rest is in `minibuffer`.
+    float: NodeId,
+    floating: Floating,
+    /// Keeps the input's place at the bottom while the input is in the box.
+    room: NodeId,
     /// The echo area or prompt line.
     pub line: NodeId,
     prompt: Span,
@@ -130,6 +150,86 @@ pub(crate) struct Chrome {
     /// Where the top-left window's text is to start from the top, in pixels, when that is
     /// more than the margin (`--corner-pad`, decision 0023).
     pub corner: f32,
+}
+
+/// The window's buttons, over the frame's top-left corner, in points.
+const BUTTONS_WIDTH: f32 = 78.0;
+
+/// How wide the box of a prompt is, in cells, where there is room.
+const PROMPT_CELLS: usize = 100;
+
+/// How many cells `text` takes, about: enough to size a box.
+fn cells_of(text: &str) -> usize {
+    text.chars().count()
+}
+
+/// The style of a box `wanted` wide and `tall`, at `placement` in a frame `width` wide whose
+/// windows are between `top` and `bottom`, the last mode line's top edge. The box of a prompt
+/// (`grows`) has its top edge at one place, whatever the number of its candidates.
+fn place(
+    placement: Placement,
+    (width, top, bottom): (f32, f32, f32),
+    wanted: f32,
+    tall: f32,
+    grows: bool,
+) -> String {
+    let across = wanted.min(width * 0.9).round();
+    let middle = ((width - across) / 2.0).round();
+    let lowest = (bottom - tall).max(top);
+    let (x, y, across) = match placement {
+        Placement::Bottom | Placement::Above => (0.0, lowest, width),
+        Placement::Top => (middle, top, across),
+        Placement::Side => {
+            let half = (width / 2.0).round();
+            (width - half, top, half)
+        }
+        Placement::Center => {
+            let room = bottom - top;
+            let from = match grows {
+                true => room * 0.2,
+                false => (room - tall) / 2.0,
+            };
+            (middle, (top + from).round().min(lowest).max(top), across)
+        }
+    };
+    format!("left: {x}px; top: {y}px; width: {across}px; height: {tall}px")
+}
+
+/// Show `marks` side by side in `strip`, whose class is `base`; without any it is hidden.
+fn sync_marks(
+    tree: &mut Tree,
+    strip: NodeId,
+    spans: &mut Vec<Span>,
+    base: &str,
+    marks: &[RowMark],
+) {
+    let class = match (marks.is_empty(), base.is_empty()) {
+        (false, _) => base.to_owned(),
+        (true, true) => "hidden".to_owned(),
+        (true, false) => format!("{base} hidden"),
+    };
+    let set = |tree: &mut Tree, node: NodeId, class: &str| {
+        tree.set_attr(node, "class", (!class.is_empty()).then_some(class))
+            .expect("an element of this tree");
+    };
+    set(tree, strip, &class);
+    while spans.len() > marks.len() {
+        let mark = spans.pop().expect("not empty");
+        tree.remove(mark.element).expect("a mark of this tree");
+    }
+    while spans.len() < marks.len() {
+        spans.push(span(tree, strip, "ws", ""));
+    }
+    for (shown, mark) in spans.iter().zip(marks) {
+        set_chrome_text(tree, shown.text, &mark.text);
+        let class = match (mark.current, mark.waiting) {
+            (true, true) => "current waiting",
+            (true, false) => "current",
+            (false, true) => "waiting",
+            (false, false) => "",
+        };
+        set(tree, shown.element, class);
+    }
 }
 
 pub(crate) fn element(
@@ -160,6 +260,7 @@ impl Chrome {
         let mut tree = Tree::detached();
         let t = &mut tree;
         let window = element(t, Tree::ROOT, "window", &[]);
+        let top_strip = element(t, window, "workspaces", &[("class", "strip hidden")]);
         let main = element(t, window, "main", &[]);
         let which = Panel::new(t, window);
         let minibuffer = element(t, window, "minibuffer", &[]);
@@ -172,6 +273,8 @@ impl Chrome {
         let input = element(t, line, "view", &[("id", "input"), ("class", "hidden")]);
         let note = span(t, line, "span", "note");
         element(t, line, "spacer", &[]);
+        let room = element(t, minibuffer, "room", &[("class", "hidden")]);
+        let float = element(t, window, "float", &[("class", "hidden")]);
         let theme = element(t, window, "theme", &[]);
         Chrome {
             tree,
@@ -185,6 +288,12 @@ impl Chrome {
             rows: Vec::new(),
             strip,
             marks: Vec::new(),
+            top_strip,
+            top_marks: Vec::new(),
+            minibuffer,
+            float,
+            floating: Floating::Nothing,
+            room,
             line,
             prompt,
             input,
@@ -214,6 +323,11 @@ impl Chrome {
             (false, true) => self.class(node, "hidden"),
             (false, false) => self.class(node, &format!("{base} hidden")),
         }
+    }
+
+    /// The list of candidates.
+    pub fn candidates(&self) -> NodeId {
+        self.candidates
     }
 
     /// The first candidate row's element, for reading back where the rows were drawn.
@@ -253,6 +367,18 @@ impl Chrome {
                 (self.tree.text_content(mark.element), current)
             })
             .collect()
+    }
+
+    /// The box over the windows, when something is in it (R89).
+    #[cfg(test)]
+    pub fn float(&self) -> Option<NodeId> {
+        (self.floating != Floating::Nothing).then_some(self.float)
+    }
+
+    /// The marks of the workspaces always at the top.
+    #[cfg(test)]
+    pub fn top_strip_len(&self) -> usize {
+        self.top_marks.len()
     }
 
     /// Take the row as it is for the next frame's starting point: an editor that is
@@ -300,14 +426,30 @@ impl Chrome {
         let mut frame = ChromeFrame::default();
         let pad = (4.0 * scale).round();
         let gap = scale.round().max(1.0);
+        // The workspaces always at the top: beside the window's buttons when those are over
+        // the frame, and then as tall as they are.
+        let tabs = editor.workspace_preview() == WorkspacePreview::Strip
+            && height > 4.0 * (m.line_h + self.corner);
+        let strip_height = match tabs {
+            true => self.corner.max(m.line_h + pad),
+            false => 0.0,
+        };
+        let strip_start = match self.corner > pad {
+            true => (BUTTONS_WIDTH * scale).round(),
+            false => pad,
+        };
         let style = format!(
             "font-size: {font_px}px; --line: {}px; --mode-line: {}px; --cell: {}px; \
-             --pad: {pad}px; --half-pad: {}px; --gap: {gap}px; --corner-pad: {}px",
+             --pad: {pad}px; --half-pad: {}px; --gap: {gap}px; --strip: {strip_height}px; \
+             --strip-start: {strip_start}px; --corner-pad: {}px",
             m.line_h,
             mode_line_height(m.line_h),
             m.cell_w,
             (pad / 2.0).floor(),
-            self.corner.max(pad),
+            match tabs {
+                true => pad,
+                false => self.corner.max(pad),
+            },
         );
         self.tree
             .set_attr(self.window, "style", Some(&style))
@@ -317,7 +459,7 @@ impl Chrome {
         // a text row is left besides it; candidates take rows while one text row remains.
         let echo_height = (m.line_h + pad).min(height);
         let echo_top = height - echo_height;
-        let text_top = pad.min(echo_top);
+        let text_top = (strip_height + pad).min(echo_top);
         let room = echo_top - text_top;
         let fit = (room / m.line_h).floor() as usize;
         // The mode line, taller than a line, comes once a text row is left besides it.
@@ -333,7 +475,23 @@ impl Chrome {
         // As many rows as there are matches, up to the rows the setting gives of the text
         // area (decision 0047): the list shrinks to fit, and no match takes no row. A
         // picker's note (why there is nothing) takes one.
-        let most = editor.candidate_rows().rows(fit);
+        // Nothing is drawn over a page the system's web view shows, or a PDF.
+        let covered = editor.web_host()
+            && windows
+                .iter()
+                .any(|w| editor.is_web_page(w.buffer) || editor.is_pdf(w.buffer));
+        let placed = |placement: Placement| match covered || !frame.mode_line {
+            true => Placement::Bottom,
+            false => placement,
+        };
+        let prompt_at = placed(editor.prompt_placement());
+        let preview_at = placed(editor.preview_placement());
+        let which_at = placed(editor.which_key_placement());
+        let most = match prompt_at {
+            // As tall as the windows, but for the box's own input and edges.
+            Placement::Side if prompt.is_some() => below.saturating_sub(3).max(1),
+            _ => editor.candidate_rows().rows(fit),
+        };
         let wanted = prompt.map_or(0, |p| {
             let note = p.progress().is_some_and(|progress| progress.note.is_some());
             match p.matches().len() {
@@ -360,6 +518,12 @@ impl Chrome {
         let cells = ((width - 2.0 * pad) / m.cell_w).floor().max(1.0) as usize;
         let panel_rows = (fit / 3).saturating_sub(1).min(MAX_ROWS);
         self.which.sync(&mut self.tree, which, cells, panel_rows);
+        // On the mode line's top edge, over the windows, or below them.
+        let mode_top = echo_top - if frame.mode_line { mode_h } else { 0.0 };
+        self.which.place(
+            &mut self.tree,
+            (which_at == Placement::Above).then_some(height - mode_top),
+        );
         // The list after s-h, s-l, s-j or s-k (R88), in the candidates' rows while no prompt
         // is open; the engine comes back when it is to go.
         let selected = windows.iter().find(|w| w.selected).map(|w| w.buffer);
@@ -372,7 +536,32 @@ impl Chrome {
             Some(Transient::Row(marks)) if prompt.is_none() && below > 1 => marks.as_slice(),
             _ => &[],
         };
-        self.sync_strip(strip);
+        let marks_width = strip
+            .iter()
+            .map(|mark| cells_of(&mark.text) + 4)
+            .sum::<usize>();
+        let marked = !strip.is_empty();
+        sync_marks(&mut self.tree, self.strip, &mut self.marks, "", strip);
+        let tabs = match tabs {
+            true => workspace_row_for(editor, target.workspace),
+            false => Vec::new(),
+        };
+        sync_marks(
+            &mut self.tree,
+            self.top_strip,
+            &mut self.top_marks,
+            "strip",
+            &tabs,
+        );
+        let list_width = match &list {
+            Some(Transient::List(list)) => {
+                let widest = |f: fn(&ListItem) -> &str| {
+                    list.iter().map(|item| cells_of(f(item))).max().unwrap_or(0)
+                };
+                widest(|item| &item.text) + widest(|item| &item.annotation) + 6
+            }
+            _ => marks_width + 2,
+        };
         match (prompt, list) {
             (Some(prompt), _) => self.sync_candidates(editor, prompt, rows, m.line_h, &mut frame),
             (None, Some(Transient::List(list))) => {
@@ -385,6 +574,41 @@ impl Chrome {
                 self.set_rows(0);
                 self.show(self.candidates, "", false);
             }
+        }
+
+        // The box over the windows, if what is shown goes in one.
+        let listed = self.rows.len();
+        let shown = listed > 0 || marked;
+        let floating = match (prompt.is_some(), prompt_at, preview_at) {
+            (true, Placement::Bottom, _) | (false, _, Placement::Bottom) => Floating::Nothing,
+            (true, Placement::Above, _) | (false, ..) if shown => Floating::List,
+            (true, Placement::Above, _) | (false, ..) => Floating::Nothing,
+            (true, ..) => Floating::Prompt,
+        };
+        self.float_what(floating);
+        if floating != Floating::Nothing {
+            let edges = 2.0 * gap + 2.0 * (pad / 2.0).floor();
+            let rows = listed.max(usize::from(marked)) as f32 * m.line_h;
+            let input = match floating {
+                Floating::Prompt => echo_height,
+                _ => 0.0,
+            };
+            let place = place(
+                match prompt.is_some() {
+                    true => prompt_at,
+                    false => preview_at,
+                },
+                (width, strip_height + pad, mode_top),
+                match prompt.is_some() {
+                    true => PROMPT_CELLS as f32 * m.cell_w,
+                    false => list_width as f32 * m.cell_w,
+                },
+                rows + input + edges,
+                prompt.is_some(),
+            );
+            self.tree
+                .set_attr(self.float, "style", Some(&place))
+                .expect("an element of this tree");
         }
 
         // The bottom line: a prompt and its input, then the keys of an unfinished command or
@@ -457,7 +681,7 @@ impl Chrome {
             _ => match editor.workspace_preview() {
                 WorkspacePreview::Row => Transient::Row(workspace_row_for(editor, workspace)),
                 WorkspacePreview::List => Transient::List(workspace_list(editor, workspace)),
-                WorkspacePreview::None => {
+                WorkspacePreview::Strip | WorkspacePreview::None => {
                     self.row_until = None;
                     return None;
                 }
@@ -465,26 +689,40 @@ impl Chrome {
         })
     }
 
-    /// Show `marks` side by side in the row of workspaces; without any it is hidden.
-    fn sync_strip(&mut self, marks: &[RowMark]) {
-        self.show(self.strip, "", !marks.is_empty());
-        while self.marks.len() > marks.len() {
-            let mark = self.marks.pop().expect("not empty");
-            self.tree.remove(mark.element).expect("a mark of this tree");
+    /// Move the candidates, the row of workspaces and the input into the box over the
+    /// windows or back below them, as `what` says, if they are not there already.
+    fn float_what(&mut self, what: Floating) {
+        self.show(self.float, "", what != Floating::Nothing);
+        self.show(self.room, "", what == Floating::Prompt);
+        if self.floating == what {
+            return;
         }
-        while self.marks.len() < marks.len() {
-            self.marks.push(span(&mut self.tree, self.strip, "ws", ""));
-        }
-        for (index, mark) in marks.iter().enumerate() {
-            let shown = self.marks[index];
-            set_chrome_text(&mut self.tree, shown.text, &mark.text);
-            let class = match (mark.current, mark.waiting) {
-                (true, true) => "current waiting",
-                (true, false) => "current",
-                (false, true) => "waiting",
-                (false, false) => "",
-            };
-            self.class(shown.element, class);
+        self.floating = what;
+        let lists = match what {
+            Floating::Nothing => self.minibuffer,
+            _ => self.float,
+        };
+        let line = match what {
+            Floating::Prompt => self.float,
+            _ => self.minibuffer,
+        };
+        // The input comes first in the box, and last at the bottom.
+        let order = match what {
+            Floating::Prompt => [
+                (self.line, line),
+                (self.candidates, lists),
+                (self.strip, lists),
+            ],
+            _ => [
+                (self.candidates, lists),
+                (self.strip, lists),
+                (self.line, line),
+            ],
+        };
+        for (node, parent) in order {
+            self.tree
+                .move_node(node, parent, usize::MAX)
+                .expect("elements of this tree");
         }
     }
 

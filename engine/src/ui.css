@@ -917,6 +917,45 @@ candidates cell.none {
   color: var(--dim);
 }
 
+/* A box over the windows: a prompt with its candidates, or a list shown for a moment, where
+   the settings prompt-placement and preview-placement say. The engine sets its place. */
+float {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  overflow: hidden;
+  padding: var(--half-pad) 0;
+  background-color: var(--echo-background);
+  color: var(--echo-foreground);
+  border: var(--gap) solid var(--dim);
+  box-shadow: 0 calc(2 * var(--gap)) calc(12 * var(--gap)) rgba(0, 0, 0, 0.35);
+}
+
+/* Where the input was at the bottom while it is in a box: the windows keep their place. */
+minibuffer > room {
+  display: block;
+  flex: none;
+  height: calc(var(--line) + var(--pad));
+}
+
+/* Over the windows, on the mode line's top edge (which-key-placement). */
+whichkey.over {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: var(--gap) solid var(--dim);
+}
+
+/* The workspaces, always at the top of the frame (workspace-preview's strip). */
+workspaces.strip {
+  height: var(--strip);
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 var(--pad) 0 var(--strip-start);
+  background-color: var(--echo-background);
+  color: var(--echo-foreground);
+}
+
 /* The workspaces side by side, in the middle, for a moment after s-h and s-l: a box each,
    the current one filled. Long names give way before the current one does. */
 workspaces {

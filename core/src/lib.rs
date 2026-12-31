@@ -100,6 +100,7 @@ pub mod package;
 pub mod pdf;
 mod pickers;
 mod picks;
+mod placement;
 mod popup;
 pub mod principal;
 pub mod process;
@@ -306,6 +307,7 @@ pub use pickers::{
     RECENT_FILES_MAX, RIPGREP, SEARCH_DEBOUNCE, SEARCH_LIMIT, SEARCH_MIN_INPUT,
 };
 pub use picks::PickOrder;
+pub use placement::Placement;
 pub use popup::{Popup, PopupKind, PopupRow};
 pub use process::{
     apply_env, Child, EnvChanges, ProcessAccess, ProjectEnv, ProjectEnvStatus, PROJECT_ENV_WAIT,

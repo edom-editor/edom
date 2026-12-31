@@ -140,17 +140,26 @@ fn url_prompt(ed: &mut Editor) {
 
 // spec: web/browser#R89
 #[test]
-fn both_location_prompts_start_empty_on_a_page() {
+fn a_pages_prompt_starts_with_its_address_and_a_new_buffers_is_empty() {
     let (mut ed, _) = editor();
     let page = visit(&mut ed, "https://current.test/", "Current page");
     ed.switch_to_buffer(page).unwrap();
-    for command in ["browse-url", "browse-url-new-buffer"] {
+    for (command, initial) in [
+        ("browse-url", "https://current.test/"),
+        ("browse-url-new-buffer", ""),
+    ] {
         run(&mut ed, command, Vec::new());
         wait_settled(&mut ed);
         assert_eq!(
             ed.buffer(ed.minibuffer_buffer().unwrap()).unwrap().text(),
-            ""
+            initial
         );
+        // RET at once goes to the address shown.
+        if !initial.is_empty() {
+            let selected = ed.minibuffer().unwrap().selected_candidate().unwrap();
+            assert_eq!(selected.text, initial);
+        }
+        keys(&mut ed, "s-DEL");
         type_str(&mut ed, "new query");
         assert_eq!(
             ed.buffer(ed.minibuffer_buffer().unwrap()).unwrap().text(),

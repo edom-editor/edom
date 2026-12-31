@@ -476,7 +476,14 @@ impl Editor {
         if !typed {
             prompt = prompt.layer(HISTORY_PICKER_LAYER);
         }
-        self.prompt(prompt)?;
+        // The page's own address, to change or to see: the new page takes its place. Not
+        // for a new buffer.
+        let initial = match mode {
+            Mode::Browse { new_buffer: false } => self.page(buffer).map(|p| p.url().to_string()),
+            _ => None,
+        }
+        .unwrap_or_default();
+        self.prompt(prompt.initial_input(initial.clone()))?;
         let serial = self.minibuffer().map_or(0, crate::Minibuffer::serial);
         let rules = typed.then(|| self.location_rules(buffer));
         let sources = Sources {
@@ -495,7 +502,7 @@ impl Editor {
             rules: rules.clone(),
             files: self.broker.files().clone(),
         };
-        let job = Job::start(sources, "", self.broker.waker());
+        let job = Job::start(sources, &initial, self.broker.waker());
         self.browsing.prompt = Some(UrlPrompt {
             serial,
             mode,
@@ -507,7 +514,7 @@ impl Editor {
             chosen: None,
             accepted: false,
         });
-        self.url_prompt_show_typed("", true);
+        self.url_prompt_show_typed(&initial, true);
         Ok(())
     }
 
@@ -800,7 +807,8 @@ impl Editor {
         self.url_prompt_open(buffer, question, mode)
     }
 
-    /// An empty location prompt, with candidates from the profile of `buffer`.
+    /// A location prompt, starting with the address of the page that `buffer` shows unless
+    /// the answer opens in a new buffer, with candidates from the profile of `buffer`.
     pub(crate) fn browse_url_prompt(
         &mut self,
         buffer: BufferId,

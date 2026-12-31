@@ -2159,6 +2159,16 @@ pub(crate) fn install(ed: &mut Editor) {
     }
     ed.define_command(
         Command::new(
+            "delete-minibuffer-contents",
+            Effect::Local,
+            "Delete everything typed in the prompt.",
+            here!(),
+        )
+        .keys(&[(MINIBUFFER_LAYER, "s-DEL")])
+        .run(|ed, _| ed.minibuffer_set_input("")),
+    );
+    ed.define_command(
+        Command::new(
             "previous-history-element",
             Local,
             "Replace the input with the previous (older) answer of the prompt's history, with a \

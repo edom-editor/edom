@@ -312,3 +312,15 @@ the mouse; HTTP authentication and client certificates; proxy settings.
   would be guesses, and the scroll height and every position below would shift as they
   are built); a time budget instead of a byte budget (adapts to the machine, but the tests
   could no longer count).
+
+## BR-0015 The URL prompt starts with the page's address
+
+- **Date:** 2026-12-31
+- **Context:** the owner: s-o on a page should start with the page's URL, to change it. The
+  prompt was empty (R89 of spec/web/browser).
+- **Decision:** `browse-url` from a page starts with its URL, point at the end;
+  `browse-url-new-buffer` stays empty. A prompt has no selection that typing replaces, so
+  `s-DEL` in any prompt deletes all of its input (Emacs's
+  `delete-minibuffer-contents`).
+- **Alternatives:** Emacs's `M-n` for the default (one key more for what was asked).
+- **Tested:** `core/tests/history.rs::a_pages_prompt_starts_with_its_address_and_a_new_buffers_is_empty`.

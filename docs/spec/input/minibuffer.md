@@ -65,6 +65,7 @@ effect classes a prompt's command runs under (spec/commands.md).
 | `embark-other-window`, `embark-delete-file`, `embark-rename-file` | external | `C-. o`, `C-. d`, `C-. r` | R62 |
 | `export-goto`, `export-refresh` | external | `RET`; `g r` (normal), `g` (evil off) in an export | R61 |
 | `execute-extended-command` | local | `M-x` | R70 |
+| `delete-minibuffer-contents` | local | `s-DEL` | `spec/web/browser#R89` |
 | `set-candidate-rows` | local | none | R33 |
 | `wgrep-finish-edit`, `wgrep-abort-changes`, `wgrep-mark-deletion` | (package `wgrep`) | `C-c C-c`/`Z Z`, `C-c C-k`/`Z Q`, `C-c C-d` | R65 |
 

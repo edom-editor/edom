@@ -40,6 +40,8 @@ pub enum WorkspacePreview {
     Row,
     /// One under the other, in the candidates' rows.
     List,
+    /// Side by side at the top of the frame, always.
+    Strip,
     None,
 }
 
@@ -48,6 +50,7 @@ impl Editor {
     pub fn workspace_preview(&self) -> WorkspacePreview {
         match self.setting_value(WORKSPACE_PREVIEW) {
             Some(Value::Str(name)) if name == "list" => WorkspacePreview::List,
+            Some(Value::Str(name)) if name == "strip" => WorkspacePreview::Strip,
             Some(Value::Str(name)) if name == "none" => WorkspacePreview::None,
             _ => WorkspacePreview::Row,
         }
@@ -927,11 +930,12 @@ pub(crate) fn install(ed: &mut Editor) {
     ed.define_core_setting(
         crate::settings::spec(
             WORKSPACE_PREVIEW,
-            crate::package::SettingKind::Choice(&["row", "list", "none"]),
+            crate::package::SettingKind::Choice(&["row", "list", "strip", "none"]),
             Value::Str("row".to_owned()),
             "What is shown for a moment after a step to another workspace (workspace-left, \
              workspace-right, workspace-new): row, the workspaces side by side; list, one \
-             under the other with how many buffers each has; none, nothing.",
+             under the other with how many buffers each has; strip, nothing then, since they \
+             are always at the top of the frame, side by side; none, nothing.",
         ),
         None,
     );

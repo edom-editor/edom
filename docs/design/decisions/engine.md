@@ -672,3 +672,21 @@ Same format as `../decisions.md`. These implement decision 0009 there. The API i
   scaling the quad (blurred text).
 - **Tested:** `engine/src/glyphs.rs::tests::a_glyph_too_large_for_a_slot_takes_only_what_is_under_it_to_vello`
   (which items go to vello); the error scope needs a GPU fault to test and is not.
+
+## EN-0025 Lists below the windows or over them, by a setting
+
+- **Date:** 2026-12-31
+- **Context:** a prompt's candidates, the lists shown for a moment and the which-key panel
+  push the windows up, as Emacs's minibuffer does. The owner finds the jump of the mode line
+  distracting, wants to keep that layout, and to try what other editors do: vertico-posframe,
+  Telescope, and a tab bar.
+- **Decision:** `prompt-placement`, `preview-placement` and `which-key-placement`
+  (faces-themes R89), all `bottom` as before by default, and `strip` for
+  `workspace-preview`. The same elements are moved into a `float` element, positioned over
+  the windows, so themes and faces style them once. A window under the box is drawn by vello
+  that frame, not by the glyph or terminal passes, which draw over the scene. A system web
+  view is above everything the engine draws, so over a page or a PDF the lists stay below.
+- **Alternatives:** one setting for all three (a centred which-key panel covers what the keys
+  act on); Telescope's two boxes (the preview is the window itself in edom, so `side` leaves
+  it in view); hiding the web view while a prompt is open (the page flickers).
+- **Tested:** see R89.

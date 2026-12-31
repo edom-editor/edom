@@ -897,6 +897,7 @@ impl Editor {
         crate::fill::install(&mut editor);
         crate::indent::install(&mut editor);
         crate::list_rows::install(&mut editor);
+        crate::placement::install(&mut editor);
         crate::wrap::install(&mut editor);
         crate::line_numbers::install(&mut editor);
         // Last: some of its keys replace other modules' (docs/notes/owner-keys.md).

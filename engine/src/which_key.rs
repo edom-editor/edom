@@ -266,6 +266,8 @@ pub(crate) struct Panel {
     /// width in cells and the rows allowed.
     stamp: Option<(u64, usize, usize, usize)>,
     visible: bool,
+    /// How far above the frame's bottom the panel is, when it is over the windows.
+    over: Option<f32>,
     /// The page shown and how many there are.
     pub at: (usize, usize),
     /// Rows the panel takes, heading included. Zero while hidden.
@@ -290,6 +292,7 @@ impl Panel {
             columns,
             stamp: None,
             visible: false,
+            over: None,
             at: (0, 1),
             rows: 0,
         }
@@ -298,9 +301,31 @@ impl Panel {
     fn set_visible(&mut self, tree: &mut Tree, visible: bool) {
         if self.visible != visible {
             self.visible = visible;
-            tree.set_attr(self.element, "class", (!visible).then_some("hidden"))
-                .expect("an element of this tree");
+            self.set_class(tree);
         }
+    }
+
+    fn set_class(&self, tree: &mut Tree) {
+        let class = match (self.visible, self.over.is_some()) {
+            (false, _) => Some("hidden"),
+            (true, true) => Some("over"),
+            (true, false) => None,
+        };
+        tree.set_attr(self.element, "class", class)
+            .expect("an element of this tree");
+    }
+
+    /// Put the panel over the windows, its last row `over` pixels above the frame's bottom,
+    /// or below them (spec/engine/faces-themes.md#R89).
+    pub fn place(&mut self, tree: &mut Tree, over: Option<f32>) {
+        if self.over == over {
+            return;
+        }
+        self.over = over;
+        let style = over.map(|bottom| format!("bottom: {bottom}px"));
+        tree.set_attr(self.element, "style", style.as_deref())
+            .expect("an element of this tree");
+        self.set_class(tree);
     }
 
     /// Show `shown` in a panel `cells` cells wide with at most `max_rows` rows of entries,

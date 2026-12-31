@@ -662,8 +662,23 @@ Second pass (2026-11-21):
   one row above the echo line, in the order s-h and s-l move along, each by its name or
   number, the current one marked, at most 9 with `…` for the rest at either end; `list`,
   in the candidates' rows, each by its name or number, with its number and how many buffers
-  it has, the current one selected; `none`, not at all. No other command brings the list up (moving between windows, `gd`). As many
+  it has, the current one selected; `strip`, not then, since the workspaces are always side
+  by side in a row at the top of the frame, above the windows (beside the window's buttons
+  where those are over the frame), unless the frame is under four such rows high; `none`,
+  not at all. No other command brings the list up (moving between windows, `gd`). As many
   rows as the candidates may take are shown, scrolled to keep the current one in view.
+- **R89** Three settings say where lists are drawn, each `bottom` by default: below the
+  windows, which make room for them. With any other value the windows and their mode lines
+  MUST keep the rectangles they have with nothing listed, and the list is drawn over them,
+  no lower than the last mode line's top edge; a click on it is the list's.
+  `prompt-placement`: `above` puts a prompt's candidates on that edge, the input staying in
+  the echo line; `center`, `top` and `side` put the input and, under it, the candidates in
+  one box, 100 cells wide (at most 90 % of the frame) in the middle or at the top edge, or
+  over the right half of the windows and as tall as they allow. The box of `center` keeps
+  its top edge as the matches change while there is room under it. `preview-placement`:
+  `above`, `center` or `top`, for what R88 shows for a moment. `which-key-placement`:
+  `above`. While a window of the frame shows a page of the system's web view or a PDF,
+  which are above all the engine draws, all three MUST act as `bottom`.
 
 ## 5. State and persistence
 
@@ -882,6 +897,7 @@ Attackers of `docs/threat-model.md` that reach this part, and what each cannot d
 | R86 | `engine/src/engine.rs::tests::ranges_and_faces_that_change_without_a_key_change_the_fingerprint` (a definition; a package disabled bumps the same generation, unchecked by a test) |
 | R87 | untested (D26 resolved; no check reads the notices) |
 | R88 | `engine/src/view/tests/mode_line.rs::the_place_is_counted_in_the_windows_own_workspace`, `engine/src/view.rs::the_list_shows_for_a_moment_after_s_j_or_s_h` |
+| R89 | `engine/src/view/tests/prompt.rs::a_prompt_over_the_windows_leaves_them_in_place`, `engine/src/view/tests/prompt.rs::the_workspaces_are_shown_over_the_windows_or_always_at_the_top`, `engine/src/view/tests/prompt.rs::the_which_key_panel_is_shown_over_the_windows` |
 
 Unchecked rules: R29, R51, R54, R58, R61, R65, R66, R77, R81, R82, R83 to R86, and the parts named
 above of R2, R3, R4, R6, R20, R23, R24, R28, R41, R46, R49, R50, R55, R56, R66, R70, R71,

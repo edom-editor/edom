@@ -228,7 +228,7 @@ pub const MAX_WORKSPACE_MARKS: usize = 9;
 /// Where the last frame drew a prompt's candidates.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PromptRects {
-    /// One full-width rectangle per candidate row shown, top to bottom.
+    /// One rectangle per candidate row shown, as wide as the list, top to bottom.
     pub rows: Vec<Rect>,
     /// Which match the first row shows: an index into [`Minibuffer::matches`].
     pub first: usize,
@@ -1725,11 +1725,12 @@ impl View {
             self.paint_popup(editor, &panes, input_cursor, scene);
         }
         if prompt.is_some() {
+            let list = self.chrome_rect(self.chrome.candidates());
             let rows = (0..chrome_frame.shown)
                 .filter_map(|row| self.chrome_rect(self.chrome.row_cell(row)?))
                 .map(|cell| Rect {
-                    x: 0,
-                    width,
+                    x: list.map_or(0, |list| list.x),
+                    width: list.map_or(width, |list| list.width),
                     ..cell
                 })
                 .collect();
