@@ -77,6 +77,7 @@ mod special_and_yank;
 mod system_open;
 mod system_text;
 mod terminal;
+mod terminal_links;
 mod terminal_remote;
 mod terminal_run;
 mod terminal_sessions;

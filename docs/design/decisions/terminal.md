@@ -1950,3 +1950,45 @@ the daemon's environment keeps `SHELL` and `LANG` too.*
 - **Not done:** a terminal reattached from edom-ptyd starts with no request seen, so a
   program that asked for a shape before the reattach shows the bar until it asks again.
 
+## TERM-0055 RET and a click open the URLs a terminal shows
+
+- **Date:** 2026-12-31
+- **Context:** the owner wants to open the URLs Claude Code prints: `RET` on one in normal
+  state, or a click. `g x` followed hyperlinks a program made (OSC 8) and nothing else; a
+  URL that is only text did nothing.
+- **Decision:** one lookup, `Editor::terminal_url_at`, gives the link at a position: the
+  OSC 8 hyperlink, else the URL in the text (spec/platform/terminals R179). `RET` in normal
+  state (`terminal-ret`), a click and `g x` (`terminal-follow-link`) use it and open through
+  the same code: the address in full in the echo area, a question first when a hyperlink's
+  text names another host. `RET` and clicks open `http` and `https` only. `g x` still asks
+  about a `file:` hyperlink, as it did; it now refuses every other
+  scheme itself. Before, `browse-url`'s reading of typed words was applied to a program's
+  link, so a `mailto:` one became a page of the host or a web search.
+- **Clicks:** a plain click opens, and Command-click is the same click. edom never sent
+  mouse buttons to a terminal's program (R37), so mouse reporting, which Claude Code may turn
+  on, takes nothing away here. The link opens when the button comes up and only if the
+  pointer stayed on the character, so a drag from a URL still selects. The cost: a click can
+  no longer put point inside a URL and stay in the terminal (evil's motions do), and a click
+  that brings edom's window or another of its windows to the front opens a URL it lands on.
+  Should buttons be sent to programs one day, a click on a URL has to stay edom's.
+- **Wrapped URLs:** the terminal's own wraps are marked, on the screen and now for the lines
+  kept of the scrollback, and are certain. A program that wraps by itself leaves only rows.
+  Those are joined when they look as a word broken for being too long does: full to one
+  right edge near the terminal's, continued at one indent, and wider together than a row. The
+  last is what tells it from a URL that merely ends near the edge, since such programs move a
+  word that fits to the next row whole. What remains can be wrong once in a while: a URL that
+  ends exactly where a row would, followed by a plain word on the next row that is longer than
+  what stands before the URL on its own, takes that word in; a URL in a box or a table
+  is not joined past the box's border. The address said when it opens shows either.
+- **Cost:** nothing scans the grid. A lookup reads the rows around one position, at `RET`, at
+  a press, and as the pointer moves over a terminal, for the hand; there it does not look up
+  hyperlinks in the scrollback, which takes the lock of the terminal's reader.
+- **Also:** clicks and drags in a terminal were placed as in a buffer of text, from the
+  buffer's first line and with the font's unrounded advance; they are now placed by the
+  grid's cells and the lines the view shows.
+- **Alternatives:** Command-click only, as other terminals do (they give the plain click to
+  the program, edom does not; the owner asked for a click); opening at the press (a drag from
+  a URL could not select); URLs underlined all the time (every changed row scanned as it is
+  drawn); never joining rows a program broke (Claude Code's long URLs would open cut short).
+- **Tested:** `core/tests/terminal_links.rs`; `engine/tests/terminal_live.rs`, the tests with
+  `click` and `drag` in their names.

@@ -44,8 +44,10 @@ use crate::minibuffer::{AfterPrompt, Candidate, Prompt, PromptAction, BAD_INPUT}
 use crate::process::{ProcessCommand, ProcessSignal, PtyHandle};
 use crate::window::Direction;
 
+mod links;
 mod remote;
 mod sessions;
+pub use links::TerminalLink;
 pub(crate) use remote::read_ssh_config_hosts;
 pub use sessions::{LinkState, PtydConfig, TerminalClose, FOREGROUND_WAIT};
 
@@ -113,6 +115,14 @@ pub struct TerminalStats {
     pub total_apply: Duration,
 }
 
+/// What is kept of a scrollback line besides its text, which the buffer has.
+#[derive(Debug, Clone, Copy)]
+struct HistoryRow {
+    prompt: RowPrompt,
+    /// The text runs on into the next line (a soft wrap).
+    runs_on: bool,
+}
+
 /// One terminal buffer.
 struct TermBuf {
     session: Session,
@@ -122,9 +132,9 @@ struct TermBuf {
     /// where it was started.
     serial: u64,
     grid: Grid,
-    /// The prompt marks of the scrollback lines in the buffer, oldest first; its length is
+    /// What is known of the scrollback lines in the buffer, oldest first; its length is
     /// the number of those lines.
-    history: VecDeque<RowPrompt>,
+    history: VecDeque<HistoryRow>,
     /// Rows of the screen mirrored after the scrollback.
     screen_rows: usize,
     /// The name without the title.
@@ -462,18 +472,6 @@ fn cell_to_char(row: &edom_terminal::GridRow, x: usize) -> usize {
         }
         None => line.chars().count(),
     }
-}
-
-/// The cell column of character offset `c` in `row`'s line.
-fn char_to_cell(row: &edom_terminal::GridRow, c: usize) -> usize {
-    let line = row.line();
-    let byte = line.char_indices().nth(c).map_or(line.len(), |(at, _)| at);
-    row.cells
-        .iter()
-        .position(|cell| {
-            cell.start as usize >= byte && cell.width != edom_terminal::Width::SpacerTail
-        })
-        .unwrap_or(row.cells.len())
 }
 
 /// The cell column of character `c` of `row`, counted in [`GridRow::text`] (which has one
@@ -1763,7 +1761,10 @@ impl Editor {
             for line in &update.history {
                 text.push_str(&line.text);
                 text.push('\n');
-                term.history.push_back(line.prompt);
+                term.history.push_back(HistoryRow {
+                    prompt: line.prompt,
+                    runs_on: line.runs_on,
+                });
             }
             leaf.mirror_replace(start, start, &text);
             term.stats.history_lines += update.history.len() as u64;
@@ -2221,7 +2222,7 @@ impl Editor {
         };
         let history = term.history.len();
         let prompt = if line < history {
-            term.history[line]
+            term.history[line].prompt
         } else {
             term.grid
                 .rows
@@ -2332,7 +2333,7 @@ impl Editor {
         while first < to {
             let history = term.history.len();
             let prompt = if first < history {
-                term.history[first]
+                term.history[first].prompt
             } else {
                 term.grid
                     .rows
@@ -2355,60 +2356,6 @@ impl Editor {
             lines.pop();
         }
         Some(lines.join("\n"))
-    }
-
-    /// The address of the hyperlink (OSC 8) at `pos` of terminal `buffer`, if there is
-    /// one there.
-    pub fn terminal_link_at(&self, buffer: BufferId, pos: usize) -> Option<String> {
-        let leaf = self.buffer(buffer)?;
-        let term = self.terminals.map.get(&buffer)?;
-        let line = leaf.line_of(pos);
-        let column = pos - leaf.line_start(line);
-        let history = term.history.len();
-        if line >= history {
-            let row = term.grid.rows.get(line - history)?;
-            let x = char_to_cell(row, column);
-            return row.link_at(x as u16).map(str::to_owned);
-        }
-        // A line of the scrollback: the terminal's own scrollback has the cells. Its
-        // lines and the buffer's end together, at the screen.
-        let rows = term.session.scrollback_rows();
-        let y = (rows + line).checked_sub(history)?;
-        term.session.hyperlink_in_screen(column as u16, y as u32)
-    }
-
-    /// The text a terminal shows for the hyperlink at `pos`: the characters of its line
-    /// around `pos` that carry the same link. Empty if there is none.
-    pub fn terminal_link_text_at(&self, buffer: BufferId, pos: usize) -> String {
-        let Some(uri) = self.terminal_link_at(buffer, pos) else {
-            return String::new();
-        };
-        let Some(leaf) = self.buffer(buffer) else {
-            return String::new();
-        };
-        let line = leaf.line_of(pos);
-        let start = leaf.line_start(line);
-        let end = leaf.line_end(line);
-        let text: Vec<char> = leaf
-            .substring(start, end)
-            .unwrap_or_default()
-            .chars()
-            .collect();
-        let same = |column: usize| {
-            self.terminal_link_at(buffer, start + column).as_deref() == Some(uri.as_str())
-        };
-        let at = pos - start;
-        let mut first = at;
-        while first > 0 && same(first - 1) {
-            first -= 1;
-        }
-        let mut last = at;
-        while last + 1 < text.len() && same(last + 1) {
-            last += 1;
-        }
-        text.get(first..=last.min(text.len().saturating_sub(1)))
-            .map(|chars| chars.iter().collect())
-            .unwrap_or_default()
     }
 
     // ----- finding terminals ---------------------------------------------------------------
@@ -3028,9 +2975,34 @@ pub(crate) fn install(ed: &mut Editor) {
     );
     ed.define_command(
         Command::new(
+            "terminal-ret",
+            External,
+            "Open the http or https link at point as browse-url does. With no link there, or \
+             with a count, move down to the first non-blank character of the next line, as \
+             evil-ret does.",
+            here!(),
+        )
+        .keys(&[(TERMINAL_NORMAL_LAYER, "RET")])
+        .run(|ed, inv| {
+            use crate::evil::{commands, motion::Motion};
+            require_terminal(ed, inv.buffer)?;
+            let count = commands::count_of(inv);
+            if count.is_none() && ed.evil_pending_operator().is_none() {
+                let point = ed.buf(inv.buffer)?.point();
+                if let Some(link) = ed.terminal_url_at(inv.buffer, point) {
+                    return ed.terminal_follow(link);
+                }
+            }
+            commands::run_motion(ed, inv.buffer, Motion::DownFirstNonBlank, count)
+        }),
+    );
+    ed.define_command(
+        Command::new(
             "terminal-follow-link",
             External,
-            "Open the hyperlink (OSC 8) at point with browse-url.",
+            "Open the link at point as browse-url does: the hyperlink (OSC 8) a program made of \
+             the text, or the http or https URL the text shows, over the rows it wraps onto. \
+             Given an address and the text shown for it, as a click gives them, opens that.",
             here!(),
         )
         .keys(&[
@@ -3039,36 +3011,24 @@ pub(crate) fn install(ed: &mut Editor) {
         ])
         .run(|ed, inv| {
             require_terminal(ed, inv.buffer)?;
-            let point = ed.buf(inv.buffer)?.point();
-            let Some(uri) = ed.terminal_link_at(inv.buffer, point) else {
-                return Err(terminal_error("No link at point"));
-            };
-            // Where it goes is said in full, and asked about first when the text the
-            // program printed for it names another host, or it is a file (P-07).
-            let text = ed.terminal_link_text_at(inv.buffer, point);
-            let target = ed.parse_location(&uri, inv.buffer)?;
-            match crate::link_check::doubt(&text, &target, crate::link_check::LinkFrom::Terminal) {
-                None => {
-                    // What browse-url does with a URL given to it.
-                    ed.browse(&uri)?;
-                    ed.set_message(format!(
-                        "Following {}",
-                        crate::web::shown_url(target.as_str())
-                    ));
-                    Ok(())
+            let link = match inv.args.as_slice() {
+                [] => {
+                    let point = ed.buf(inv.buffer)?.point();
+                    ed.terminal_any_link_at(inv.buffer, point)
+                        .ok_or_else(|| terminal_error("No link at point"))?
                 }
-                Some(why) => ed.confirm(
-                    &format!("Open {}? {why}.", crate::web::shown_url(target.as_str())),
-                    move |ed| {
-                        ed.browse(&uri)?;
-                        ed.set_message(format!(
-                            "Following {}",
-                            crate::web::shown_url(target.as_str())
-                        ));
-                        Ok(AfterPrompt::Done)
-                    },
-                ),
-            }
+                [Value::Str(uri), Value::Str(text)] if links::opens(uri) => TerminalLink {
+                    uri: uri.clone(),
+                    text: text.clone(),
+                },
+                _ => {
+                    return Err(terminal_error(
+                        "terminal-follow-link takes an http or https address and the text \
+                         shown for it",
+                    ))
+                }
+            };
+            ed.terminal_follow(link)
         }),
     );
 

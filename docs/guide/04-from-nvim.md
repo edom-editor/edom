@@ -213,6 +213,8 @@ At a local zsh prompt, `C-g` opens the pending command in an editable buffer.
 Finishing the edit returns the draft to the prompt. Press Return there to run it.
 In terminal normal state, `j` and `k` move through scrollback. At either edge of
 a fullscreen program they scroll it using the same events as the wheel.
+`RET` on an `http` or `https` URL opens the page, as does a click on it in any state
+(Command-click too); `g x` does the same. A URL wrapped over several rows is opened whole.
 
 ## Plugins and what takes their place
 

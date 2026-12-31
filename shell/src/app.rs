@@ -2334,7 +2334,9 @@ impl App<'_> {
             // A press on a border between windows drags it (decision 0023); one in the strip
             // above the top-left window moves the window, as a title bar would. A click on a
             // part of a mode line runs its command (decision 0022). Any other click follows
-            // the link under the pointer or puts point there.
+            // the link under the pointer or puts point there. A link of a terminal's text
+            // opens at the release, so that a drag from it selects (TERM-0055); Command held
+            // makes no difference.
             // A mouse's side buttons over edom's own windows: the jump list, as C-o and
             // C-i (over a page they move its history: `Event::Navigate`).
             WindowEvent::MouseInput {
@@ -2378,7 +2380,11 @@ impl App<'_> {
                 ..
             } => {
                 self.left_held = false;
-                self.engine.text_drag_release();
+                if self.engine.text_drag_release().is_some() {
+                    // A click on a link of a terminal's text opened it.
+                    self.input_arrived(Instant::now());
+                    self.after_engine();
+                }
                 if self.engine.border_release() {
                     if let Some((x, y)) = self.pointer {
                         let shape = self.engine.pointer_at(x, y, Instant::now());

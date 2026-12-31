@@ -679,10 +679,11 @@ In a terminal's normal state (the scrollback):
 | `] ]` | `terminal` | `terminal-next-marked-prompt` | Move to the next row the shell marked as a prompt (OSC 133), count times. |
 | `a` | `terminal` | `terminal-append` | Give the keyboard back to the terminal's program, its cursor moved after point when point is on the shell's input line; elsewhere point goes to the cursor. |
 | `g o` | `terminal` | `terminal-yank-last-output` | Copy the output of the last command to the kill ring: the lines between the last two prompts the shell marked (OSC 133). |
-| `g x` | `terminal` | `terminal-follow-link` | Open the hyperlink (OSC 8) at point with browse-url. |
+| `g x` | `terminal` | `terminal-follow-link` | Open the link at point as browse-url does: the hyperlink (OSC 8) a program made of the text, or the http or https URL the text shows, over the rows it wraps onto. Given an address and the text shown for it, as a click gives them, opens that. |
 | `i` | `terminal` | `terminal-insert` | Give the keyboard back to the terminal's program. |
 | `p` | `terminal` | `terminal-paste-after` | Paste the last kill into the shell's input after point (the shell's cursor is moved there first when point is on the input line), staying in normal state. |
 | `u` | `terminal` | `terminal-undo` | Undo in the shell's line editor: sends C-_ (readline's and zsh's undo). |
+| `RET` | `terminal` | `terminal-ret` | Open the http or https link at point as browse-url does. With no link there, or with a count, move down to the first non-blank character of the next line, as evil-ret does. |
 | `ESC` | `terminal` | `terminal-normal-escape` | ESC in a terminal's normal state: with a count, cancel it as evil's ESC does; otherwise, while a full-screen program or one of terminal-escape-programs (such as Claude Code) runs, send ESC to it, so that ESC ESC from insert state interrupts Claude Code. |
 | `C-j` | `terminal` | `terminal-next-prompt` | Move to the next shell prompt (count times): a row the shell marked as a prompt (OSC 133), or a line that starts with > or ❯ (Claude Code, Pure). |
 | `C-k` | `terminal` | `terminal-previous-prompt` | Move to the previous shell prompt (count times): a row the shell marked as a prompt (OSC 133), or a line that starts with > or ❯ (Claude Code, Pure). |

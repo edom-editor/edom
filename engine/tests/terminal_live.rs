@@ -330,3 +330,166 @@ fn a_full_screen_program_that_asks_for_no_shape_gets_the_insert_state_bar() {
     let (n, cell) = lit(&mut engine);
     assert!(n > 0 && n < cell / 3, "a bar again: {n} of {cell}");
 }
+
+/// An engine whose terminal's program prints `output`, and nothing else, on a first key.
+fn printing(name: &str, output: &'static str) -> Option<(Engine, u64)> {
+    use petra::edom_core::{FakeReply, FakeTerminal, MemNet, MemProcesses};
+    let mut engine = engine(name)?;
+    let processes = MemProcesses::new();
+    processes.pty_program("prints", move |_| {
+        let mut left = Some(output);
+        FakeTerminal::new("", move |_| FakeReply {
+            output: left.take().unwrap_or_default().into(),
+            exit: None,
+        })
+    });
+    let editor = engine.editor_mut();
+    editor.set_fetcher(std::sync::Arc::new(MemNet::new()));
+    editor.set_process_runner(std::sync::Arc::new(processes));
+    editor.set_terminal_shell("prints");
+    engine.session_mut().run_command("terminal", None);
+    let term = engine.editor().current_buffer();
+    frame(&mut engine);
+    engine.key(KeyChord::char('x'));
+    assert!(until(&mut engine, |e| {
+        let text = e.editor().buffer(term).map(|b| b.text());
+        text.is_some_and(|text| text.contains("END"))
+    }));
+    frame(&mut engine);
+    Some((engine, term))
+}
+
+/// The middle of cell (`column`, `row`) of the terminal shown.
+fn cell(engine: &Engine, column: u32, row: u32) -> (f32, f32) {
+    let pane = engine.terminal_panes()[0];
+    let (w, h) = engine.terminal_cell_size();
+    (
+        (pane.grid.x + column * w + w / 2) as f32,
+        (pane.grid.y + row * h + h / 2) as f32,
+    )
+}
+
+fn pages(engine: &Engine) -> Vec<String> {
+    let editor = engine.editor();
+    editor
+        .buffers()
+        .into_iter()
+        .filter_map(|b| editor.page(b).map(|page| page.url().to_owned()))
+        .collect()
+}
+
+/// A click on a URL in a terminal opens it when the button comes up, while the program has
+/// the keyboard and in normal state, whether or not the program takes the mouse; the
+/// pointer is a hand over it.
+// spec: platform/terminals#R180
+#[test]
+fn a_click_on_a_url_in_a_terminal_opens_it() {
+    const PLAIN: &str = "\x1b[?1049hfirst\r\n  see https://example.com/docs.\r\nEND";
+    const MOUSE: &str =
+        "\x1b[?1049h\x1b[?1003h\x1b[?1006hfirst\r\n  see https://example.com/docs.\r\nEND";
+    for output in [PLAIN, MOUSE] {
+        for normal in [false, true] {
+            let Some((mut engine, term)) = printing("a_click_on_a_url_opens_it", output) else {
+                return;
+            };
+            let modes = engine.editor().terminal_modes(term).unwrap();
+            assert_eq!(
+                modes.mouse != petra::edom_core::TerminalMouseTracking::None,
+                output == MOUSE
+            );
+            if normal {
+                engine
+                    .editor_mut()
+                    .run_command("terminal-normal-state", None);
+                frame(&mut engine);
+            }
+            let now = Instant::now();
+            // Off the URL: its full stop, the blanks before it, the empty rest of the row.
+            for column in [30, 3, 60] {
+                let (x, y) = cell(&engine, column, 1);
+                assert_eq!(engine.pointer_at(x, y, now), petra::Pointer::Default);
+                engine.click_at(x, y, now);
+                assert!(engine.text_drag_release().is_none());
+                assert_eq!(pages(&engine), [""; 0], "column {column}");
+            }
+            let (x, y) = cell(&engine, 29, 1);
+            assert_eq!(engine.pointer_at(x, y, now), petra::Pointer::Hand);
+            engine.click_at(x, y, now);
+            assert_eq!(pages(&engine), [""; 0], "not before the button is up");
+            assert!(engine.text_drag_release().is_some());
+            assert_eq!(pages(&engine), ["https://example.com/docs"]);
+            assert_eq!(
+                engine.editor().message(),
+                Some("Following https://example.com/docs")
+            );
+        }
+    }
+}
+
+/// A press on a URL that is dragged selects, as anywhere in a terminal, even when the
+/// pointer comes back to where it was.
+// spec: platform/terminals#R180
+#[test]
+fn a_drag_from_a_url_in_a_terminal_selects_and_opens_nothing() {
+    let Some((mut engine, _)) = printing(
+        "a_drag_from_a_url_selects",
+        "first\r\n  see https://example.com/docs\r\nEND",
+    ) else {
+        return;
+    };
+    engine
+        .editor_mut()
+        .run_command("terminal-normal-state", None);
+    frame(&mut engine);
+    let now = Instant::now();
+    let (x, y) = cell(&engine, 6, 1);
+    engine.click_at(x, y, now);
+    let (x2, y2) = cell(&engine, 10, 1);
+    assert!(engine.text_drag_to(x2, y2, now));
+    assert!(engine.text_drag_release().is_none());
+    engine.key(KeyChord::char('y'));
+    assert_eq!(
+        engine.editor().kill_ring().last().map(String::as_str),
+        Some("https")
+    );
+    engine.click_at(x, y, now);
+    engine.text_drag_to(x2, y2, now);
+    engine.text_drag_to(x, y, now);
+    assert!(engine.text_drag_release().is_none());
+    assert_eq!(pages(&engine), [""; 0]);
+}
+
+/// A click in a terminal's view of its scrollback is on the line and the column seen there.
+// spec: platform/terminals#R180
+#[test]
+fn a_click_in_a_terminals_scrollback_is_on_what_is_seen_there() {
+    let Some(mut engine) = engine("a_click_in_a_terminals_scrollback") else {
+        return;
+    };
+    engine.session_mut().run_command("terminal", None);
+    let term = engine.editor().current_buffer();
+    frame(&mut engine);
+    type_line(
+        &mut engine,
+        "i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo row$i; done",
+    );
+    assert!(until(&mut engine, |e| has_line(e, term, "row200")));
+    engine.key(KeyChord::named(NamedKey::Escape));
+    frame(&mut engine);
+    engine.key(KeyChord::ctrl('u'));
+    frame(&mut engine);
+    let (x, y) = cell(&engine, 3, 2);
+    engine.click_at(x, y, Instant::now());
+    engine.text_drag_release();
+    let top = engine.editor().terminal_view(term, None).map(|v| v.top);
+    let leaf = engine.editor().buffer(term).unwrap();
+    let line = leaf.line_of(leaf.point());
+    let shown = leaf.text().lines().nth(line).unwrap_or("").to_owned();
+    assert_eq!(leaf.point() - leaf.line_start(line), 3);
+    assert!(shown.starts_with("row"), "{shown} (live from {top:?})");
+    let position = engine
+        .scroll_position(engine.editor().selected_window())
+        .expect("a position");
+    let first = (position / engine.terminal_cell_size().1 as f32).round() as usize;
+    assert_eq!(line, first + 2, "the third row of the view");
+}

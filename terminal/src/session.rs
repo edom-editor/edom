@@ -188,6 +188,8 @@ impl Default for SessionOptions {
 pub struct HistoryLine {
     pub text: String,
     pub prompt: RowPrompt,
+    /// The text runs on into the next line ([`GridRow::runs_on`]).
+    pub runs_on: bool,
 }
 
 /// The modes that change what the editor sends.
@@ -857,6 +859,7 @@ fn look(shared: &Shared, state: &mut State, all: bool) {
                 history.extend(state.rows.iter().take(went).map(|row| HistoryLine {
                     text: row.line().to_owned(),
                     prompt: row.prompt,
+                    runs_on: row.runs_on(),
                 }));
             }
             Some(_) => {}
@@ -865,6 +868,7 @@ fn look(shared: &Shared, state: &mut State, all: bool) {
                 history.extend(state.rows.iter().map(|row| HistoryLine {
                     text: row.line().to_owned(),
                     prompt: row.prompt,
+                    runs_on: row.runs_on(),
                 }));
                 state.gap = true;
                 shared.resync_due.store(true, Ordering::Release);
@@ -1027,6 +1031,7 @@ fn resync(shared: &Shared, state: &mut State) {
         .map(|line| HistoryLine {
             text: line.trim_end_matches(' ').to_owned(),
             prompt: RowPrompt::None,
+            runs_on: false,
         })
         .collect();
     // Blank rows at the end of the scrollback leave no lines in the text.
@@ -1035,11 +1040,26 @@ fn resync(shared: &Shared, state: &mut State) {
         HistoryLine {
             text: String::new(),
             prompt: RowPrompt::None,
+            runs_on: false,
         },
     );
+    let last_column = state.terminal.size().0.saturating_sub(1);
     for (i, line) in lines.iter_mut().enumerate() {
-        if let Some(row) = state.terminal.row(Space::History, (rows - keep + i) as u32) {
+        let y = (rows - keep + i) as u32;
+        if let Some(row) = state.terminal.row(Space::History, y) {
             line.prompt = row.prompt;
+            // As `GridRow::runs_on` says of a row of the screen.
+            line.runs_on = row.wrap
+                && state
+                    .terminal
+                    .cell(crate::Point {
+                        space: Space::History,
+                        x: last_column,
+                        y,
+                    })
+                    .is_some_and(|cell| {
+                        cell.width != crate::Width::Narrow || !cell.text.trim().is_empty()
+                    });
         }
     }
     state.gap = false;
