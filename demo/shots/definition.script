@@ -1,11 +1,13 @@
 # Definitions through the language server: g d goes to one in another file, K shows its documentation, M-, goes back and M-? lists the references.
 #! setup: limiter.sh
+#! needs: rust-analyzer
+#! init: (global-lsp-mode 1)
 size {width} {height}
 sleep 4000
 command find-file {home}/limiter/src/lib.rs
-sleep 1000
-command trust-directory
-sleep 800
+wait 10000 prompt trusted
+sleep 1200
+type yes
 key RET
 sleep 1500
 key ESC

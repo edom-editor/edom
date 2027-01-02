@@ -1,28 +1,41 @@
-# jj: the log's graph, a change opened, and its description edited.
+# jj, as majutsu does it: the log's graph, a change's diff, and a rebase whose destination is picked in the log.
 #! setup: limiter-jj.sh
 size {width} {height}
 sleep 4000
 command find-file {home}/limiter/src/lib.rs
 sleep 1000
 command trust-directory
-sleep 800
+sleep 1000
 key RET
 sleep 1500
 key ESC
 sleep 300
 command majutsu-log
-sleep 2500
+sleep 3000
+key ESC
+sleep 300
 film {frames} {fps}
-sleep 800
-pace 80 150
+sleep 1200
 pace 120 200
 key j
-sleep 800
+sleep 600
+key D
+sleep 2200
+key q
+sleep 700
 key j
 sleep 800
-key RET
-sleep 3000
-key q
+key r
 sleep 1500
+key s
+sleep 1200
+key k
+sleep 800
+key o
+sleep 1500
+key RET
+sleep 1200
+key y
+sleep 3000
 film stop
 quit

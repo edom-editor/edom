@@ -1,17 +1,21 @@
 # Images
 
-Screenshots and recordings for the README and the guides. None are here yet.
+`demo/` has the clips of the [README](../../README.md) and the [tour](../tour.md). They are
+filmed from the app itself, with no window on the screen, by `scripts/demo.py`: each
+`demo/NAME.gif` is made from the script `demo/shots/NAME.script` at the repository's root,
+whose first line says what it shows. [The specification](../spec/shell/film.md) says how,
+and what keeps the owner's own files out of a film.
 
-TODO, to capture from a real session (not mock-ups):
+To film them again with an app that is built:
 
-1. **`C-h k` on a web page.** A page in a window, `C-h k ] ]` in normal state, and `*Help*`
-   naming `page-next-heading`, its effect class and `lisp/init/page-commands.rkt` with the
-   line. This is the README's hero image.
-2. **One undo across three sources.** A buffer where a typed edit, a control Lisp command
-   (`C-c u`, `upcase-word`) and an Elisp command (`C-c s`, `snake-case-word` over s.el) are
-   undone in order with `u`, as a short GIF.
-3. **Version control.** The magit-style status buffer, or jj's log with its graph.
-4. **A terminal.** A shell in a terminal buffer beside a text buffer, with normal state in
-   the scrollback.
+```sh
+nix develop
+cargo build -p edom-webview --example invisible
+python3 scripts/demo.py --app target/edom.app --watch target/debug/examples/invisible \
+    --shots git,help --copy-to docs/images/demo
+```
 
-Keep each under 2 MB; use PNG for stills and a short GIF or MP4 for 2.
+`just demo` builds the app first. Without `--shots` every clip is made. Some need a program
+on `PATH`: `agda`, `helia`, `jj`, `latexmk`, `rust-analyzer`. The pages shown are the demo's
+own (`demo/pages/`) or the documentation of Rust's standard library (MIT or Apache-2.0).
+Look at every frame before you commit a clip, and keep it under 1.5 MB.

@@ -53,7 +53,7 @@ The records were written as the work was done, and keep the words used at the ti
   security and grants it is also the name of a principal: the person at the keyboard, whose
   init files run with their authority and who alone answers owner-only questions.
 - **The project brief** is the document the project started from. Its invariants and its
-  plan of phases are now in the README's Design section and in `ROADMAP.md`.
+  plan of phases are now in `docs/architecture.md` and in `ROADMAP.md`.
 - **Workstreams A to F** are the parallel lines of work of the first two days (core, shell,
   elisp-lite, control Lisp, Lisp host, bench), each with its own file here. **The lead** is
   the session that coordinated them. edom is written largely with AI coding agents under the

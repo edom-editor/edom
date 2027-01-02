@@ -1,30 +1,37 @@
-# Terminals: a command, its output searched and yanked as text in normal state, a second terminal beside it.
+# Terminals: a command's output searched and yanked as text in normal state, and a second terminal beside it.
+#! setup: git.sh
 size {width} {height}
 sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
 key SPC t t
 sleep 2500
 film {frames} {fps}
 sleep 800
 pace 80 150
 pace 50 100
-type git log --oneline | head -20
+type git log --stat -3
 key RET
-sleep 1300
+sleep 1500
 key ESC
-sleep 400
-type ?terminal
-key RET
-sleep 700
-key V
 sleep 500
-key y
-sleep 700
-key SPC t v
-sleep 800
-key SPC t n
-sleep 1300
-type ls lisp
+pace 120 200
+type ?limit
 key RET
-sleep 2000
+sleep 800
+key V k
+sleep 700
+key y
+sleep 800
+key i
+sleep 300
+key C-c C-v
+sleep 800
+key C-c C-t
+sleep 1500
+pace 50 100
+type cat src/lib.rs
+key RET
+sleep 2500
 film stop
 quit

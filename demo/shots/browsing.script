@@ -1,4 +1,4 @@
-# Browsing: link hints, a link followed, the next headings, and what a key of the page does.
+# Browsing: a link followed by its hint, a word found in the page, and back.
 size {width} {height}
 sleep 4000
 command browse-url https://{page}
@@ -12,13 +12,17 @@ sleep 800
 pace 80 150
 key f
 sleep 1500
-key ESC
-sleep 500
-key ] ]
+key g g
+wait 20000 url prelude
+wait 20000 loaded
+sleep 1500
+type /contents
 sleep 900
-key ] ]
+key RET
 sleep 900
-key C-h k ] ]
-sleep 3500
+key n
+sleep 1200
+key H
+sleep 2500
 film stop
 quit

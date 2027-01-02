@@ -15,7 +15,7 @@ cat > src/lib.rs <<'END'
 
 use std::time::SystemTime;
 
-/// Allows `limit` calls in each second.
+/// Lets `limit` calls through in each second.
 pub struct Limiter {
     limit: u32,
     used: u32,

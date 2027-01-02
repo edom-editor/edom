@@ -48,6 +48,54 @@ class Demo(unittest.TestCase):
             self.assertEqual(copied, [])
             self.assertEqual(sorted(os.listdir(edom)), ["demo.rkt", "init.rkt"])
 
+    def test_a_home_has_a_name_as_long_as_the_owners(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = os.path.realpath(tmp)
+            owner = tmp + "/somebody"
+            first = demo.new_directory(tmp, owner)
+            second = demo.new_directory(tmp, owner)
+            self.assertEqual(first, tmp + "/edomdemo")
+            self.assertNotEqual(first, second)
+            self.assertEqual(len(second), len(owner))
+            # No room for a name as long as that: one of eight letters.
+            third = demo.new_directory(tmp, "/u/me")
+            self.assertEqual(len(os.path.basename(third)), 8)
+
+    def test_a_program_of_a_bundle_names_the_demo_home_and_not_the_owners(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, dest = os.path.join(tmp, "edom-shell"), os.path.join(tmp, "copy")
+            with open(source, "wb") as out:
+                out.write(b"\0/Users/owner/edom/core/src/web.rs\0/Users/ownership\0")
+            demo.hide_home(source, dest, "/private/tmp", "/Users/owner")
+            with open(dest, "rb") as copy:
+                self.assertEqual(copy.read(),
+                                 b"\0/private/tmp/edom/core/src/web.rs\0/Users/ownership\0")
+            # A path of another length would move what follows it.
+            with self.assertRaises(SystemExit):
+                demo.hide_home(source, dest, "/tmp/demo", "/Users/owner")
+
+    def test_a_bundle_has_its_programs_and_its_lisp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(SystemExit):
+                demo.unpack_app(tmp)
+            os.makedirs(os.path.join(tmp, "Contents", "MacOS"))
+            open(os.path.join(tmp, "Contents", "MacOS", "edom-shell"), "w").close()
+            self.assertEqual(demo.unpack_app(tmp), (os.path.join(tmp, "Contents", "MacOS"),
+                                                    os.path.join(tmp, "Contents", "Resources")))
+
+    def test_what_a_shot_asks_for_is_there(self):
+        for path in demo.shots(None):
+            found = demo.directives(path)
+            for script in found["setup"]:
+                setup = os.path.join(demo.ROOT, "demo", "setup", script)
+                self.assertTrue(os.access(setup, os.X_OK), setup)
+            self.assertTrue(demo.description(path), path)
+        with tempfile.NamedTemporaryFile("w", suffix=".script") as shot:
+            shot.write("# What it shows\n#! setup: a.sh\n#! needs: jj\n#! needs: git\n")
+            shot.flush()
+            found = demo.directives(shot.name)
+            self.assertEqual((found["setup"], found["needs"]), (["a.sh"], ["jj", "git"]))
+
     def test_a_shot_has_the_demo_home_and_none_of_the_owners_variables(self):
         environ = {"PATH": "/bin", "HOME": "/Users/owner", "SSH_AUTH_SOCK": "/agent",
                    "EDOM_DIST": "/x", "XDG_CONFIG_HOME": "/Users/owner/.config",

@@ -216,6 +216,8 @@ def copy_lisp(root, dest):
         subprocess.run(["/usr/bin/rsync", "-a", "--include", "*/", "--include", "*.el",
                         "--exclude", "*", os.path.join(root, "third_party"), dest + "/"],
                        check=True)
+    # A bundle's files are read-only, and the demo home is removed after its shot.
+    subprocess.run(["/bin/chmod", "-R", "u+w", dest], check=True)
 
 
 def has_branch(repo, name):

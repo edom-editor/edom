@@ -5,7 +5,7 @@ sleep 4000
 command find-file {home}/limiter/src/lib.rs
 sleep 1000
 command trust-directory
-sleep 800
+sleep 1000
 key RET
 sleep 1500
 key ESC

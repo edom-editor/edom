@@ -1,31 +1,40 @@
-# Git: magit's status, one hunk staged, the commit menu.
+# Git, as magit does it: one hunk of a file staged, and committed with a message written in a buffer.
+#! setup: git.sh
 size {width} {height}
 sleep 4000
-command find-file {project}/CONTRIBUTING.md
+command find-file {home}/limiter/src/lib.rs
 sleep 1000
 command trust-directory
-sleep 800
+sleep 1000
 key RET
-sleep 800
+sleep 1500
 key ESC
+sleep 300
 film {frames} {fps}
 sleep 800
 pace 80 150
-pace 120 200
+pace 110 180
 key SPC g g
 wait 10000 text Unstaged
-sleep 1200
-type /Unstaged
-key RET
-key j
-sleep 300
-key TAB
 sleep 1500
+type /modified
+key RET
+sleep 400
+key TAB
+sleep 1300
+key C-j
+sleep 700
 key s
 sleep 1500
 key c
-sleep 2500
-key C-g
-sleep 1000
+sleep 1500
+key c
+sleep 1800
+key i
+type Ask politely
+key ESC
+sleep 500
+key C-c C-c
+sleep 3000
 film stop
 quit

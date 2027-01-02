@@ -1,0 +1,30 @@
+# Code with a language server: completion as it is typed, and an error underlined.
+#! setup: limiter.sh
+#! needs: rust-analyzer
+#! init: (global-lsp-mode 1)
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+wait 10000 prompt trusted
+sleep 1200
+type yes
+key RET
+sleep 1500
+key ESC
+sleep 300
+sleep 20000
+film {frames} {fps}
+sleep 800
+pace 80 150
+pace 110 200
+key G o
+type impl Default for Limiter {
+key RET
+type fn default() -> Self { Limiter::n
+sleep 1800
+key TAB
+sleep 800
+key ESC
+sleep 4000
+film stop
+quit

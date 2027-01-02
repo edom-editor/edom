@@ -13,8 +13,8 @@ command browse-url https://{page}
 wait 20000 loaded
 command web-zoom-in
 sleep 1500
-key ESC
-sleep 300
+key C-h k j
+sleep 2500
 film {frames} {fps}
 sleep 800
 pace 80 150

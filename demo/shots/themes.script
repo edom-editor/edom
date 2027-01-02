@@ -1,0 +1,33 @@
+# Themes: load-theme, which shows each one as it is gone through.
+#! setup: limiter.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 1000
+key RET
+sleep 1500
+key ESC
+sleep 300
+film {frames} {fps}
+sleep 800
+pace 80 150
+key SPC h t
+sleep 1500
+key C-n
+sleep 900
+key C-n
+sleep 900
+key C-n
+sleep 900
+key C-n
+sleep 900
+key C-n
+sleep 900
+key C-n
+sleep 900
+key C-g
+sleep 1500
+film stop
+quit

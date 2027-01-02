@@ -16,7 +16,7 @@ END
 cat > src/lib.rs <<'END'
 //! Say no to callers who ask too often.
 
-/// Allows `limit` calls, then no more.
+/// Lets `limit` calls through, then no more.
 pub struct Limiter {
     limit: u32,
     used: u32,

@@ -38,11 +38,17 @@ Script steps (one a line, as the other steps):
 Files in a film's directory: `frame-NNNNNN.png` (six digits, from 0), `frames.ffconcat`,
 and while it runs `.pages/` (the web views' pictures).
 
-The demo: `just demo` (`python3 scripts/demo.py`), options `--binary`, `--watch`,
+The demo: `just demo` (`python3 scripts/demo.py`), options `--binary` or `--app`, `--watch`,
 `--config`, `--project-from`, `--shots` (names or topics: `terminals,git-1`), `--out`,
 `--work`, `--home-in`, `--page`, `--fps`, `--width`, `--gif-width`, `--gif-fps`,
-`--gif-limit`, `--copy-to`, `--keep-frames`. Shots are `demo/shots/TOPIC-N-what.script`;
-the first comment line of each says what it shows.
+`--gif-limit`, `--copy-to`, `--keep-frames`. Shots are `demo/shots/TOPIC.script` or
+`TOPIC-what.script`; the first comment line of each says what it shows, and its
+`#! WORD: VALUE` lines what it needs: `setup` (a script of `demo/setup/` run in the demo
+home first), `needs` (a program that must be on `PATH`), `init` (a form for the init file),
+`clone`, `flags` and `path`.
+
+`--app edom.app` films an application bundle that is built already, with its own Lisp, and
+builds nothing.
 
 ## 4. Behaviour
 
@@ -98,9 +104,13 @@ the first comment line of each says what it shows.
   `--no-activate`, `--titlebar`, `--init-home` the demo home and `--init-cache` a directory
   in the work directory, and `EDOM_TEST_INVISIBLE=1`. The demo home MUST be made under
   `--home-in` (`/tmp`), not under the work directory, whose path may name the owner, and
-  named by its real path, so that the app shortens the paths below it to `~`. Of the owner's configuration it MUST copy only
-  `keys.rkt`, `ui.rkt` and `commands.rkt`, never `private.rkt`, `web.rkt` or
-  `packages.rkt`; the demo's init file then loads `demo/config/demo.rkt`. The project the
+  named by its real path, so that the app shortens the paths below it to `~`. Its init file
+  loads `demo/config/demo.rkt`, and nothing of the owner's configuration unless `--config`
+  names one; of that it MUST copy only `keys.rkt`, `ui.rkt` and `commands.rkt`, never
+  `private.rkt`, `web.rkt` or `packages.rkt`. In the copy of a bundle's programs that
+  `--app` runs, the owner's home directory MUST be replaced by the demo home, which has a
+  path of the same length: a build names its source files by their paths, and help shows
+  them. The project the
   shots work in MUST be a clone of edom's public history into the demo home: the local
   `public` branch as it is when the demo runs, else the published repository.
 - **R11.** *The demo is invisible.* Each shot's app MUST be watched while it runs and killed
@@ -111,7 +121,7 @@ the first comment line of each says what it shows.
   `+faststart`) from a constant-rate sequence of its frames, each frame for as long as its
   manifest says (R4), and `NAME.gif` from the MP4 (a palette made from the whole shot,
   then used with dithering), made again at a lower frame rate or width while it is larger
-  than `--gif-limit` (5 MB); and `index.md`, each GIF with its length, size and what it
+  than `--gif-limit` (1.5 MB); and `index.md`, each GIF with its length, size and what it
   shows. Unless `--keep-frames`, a shot's frames are removed once its videos are made.
 
 ## 5. State and persistence
@@ -158,7 +168,7 @@ unchecked; the drops are reported in R9's line. `size`'s effect on the window (R
 checked only by the demo's frames having the size asked for. R10, R11 and R12 are checked
 by `scripts/tests/test_demo.py` (Python, run by `just test-scripts`; the spec checker reads
 only Rust and Racket tests): the configuration copied, the environment and arguments of a
-shot, the watch's verdicts and the ffmpeg arguments.
+shot, the programs of a bundle, the watch's verdicts and the ffmpeg arguments.
 
 ## 10. Divergences
 

@@ -166,6 +166,21 @@ reaches through (a test's file system, the app's fetcher and Keychain) with the 
 - **`edom-ptyd`** runs terminals' programs, so they outlive edom.
 - **WKWebView** runs web pages in WebKit's own processes.
 
+## The invariants, and what holds today
+
+edom is built around five invariants. Some hold; others are goals the code does not reach
+yet.
+
+| Invariant | Goal | Today |
+|---|---|---|
+| One tree | All content is nodes of one tree the core owns. | Buffers, pages edom renders and live web pages (as a mirror) are nodes of the tree; a terminal's screen is mirrored into its buffer's text. The engine draws its own interface (mode line, panels) from a separate tree. |
+| One keymap | Every key resolves to a named command, and any key can say what it does here and where it was bound. | Holds. Keys go through keymap layers to named commands, and `describe-key` reports the layer, command, effect class and source. On a web page, keys edom does not bind go to the page. |
+| One undo | Every change is a transaction in one log, whoever made it. | Holds for text you edit: keys, the control Lisp, Elisp, native commands and remote control all edit through one log. Not for what a live web page or a terminal's program does to its own buffer, nor for buffers a package draws itself (listings, logs). |
+| One capability system | Packages, pages and agents act only through explicit grants. | Commands carry effect classes; programs, the network and files are reached through checks against grants; fetched packages are trusted by content hash. Fetched Lisp packages and packages in other languages run sandboxed (Seatbelt), one principal per connection, held to their manifest's powers. Native packages are trusted wholesale, and agents are not a principal yet (a remote-control client is). |
+| Input never blocks | Keys and drawing are native and own the frame budget; extensions run with time budgets and can be preempted. | Keys and drawing are Rust, and Lisp runs in its own process with a budget per command. A Lisp command that overruns is moved to the background, not preempted. Native packages run on the editor's thread, so a slow one does hold up input. |
+
+Packages in any language that compiles to Wasm are planned and not implemented.
+
 ## Where to read next
 
 - [`engine.md`](engine.md): the engine's API, for a front end.

@@ -1,0 +1,31 @@
+# Git: in the log, commits selected with V, and the diff menu, which compares the range they make.
+#! setup: git.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 1000
+key RET
+sleep 1500
+key ESC
+sleep 300
+key SPC g g
+wait 10000 text Unstaged
+sleep 1000
+film {frames} {fps}
+sleep 800
+pace 80 150
+pace 110 180
+key l
+sleep 1500
+key l
+sleep 1800
+key j V j j
+sleep 1000
+key d
+sleep 1800
+key d
+sleep 3500
+film stop
+quit

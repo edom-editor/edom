@@ -13,8 +13,8 @@
 (setopt font "JetBrains Mono, JuliaMono")
 (setopt font-size 22)
 (setopt line-spacing 4)
-(add-hook 'prog-mode-hook #'display-line-numbers-mode)
-(add-hook 'help-mode-hook #'visual-line-mode)
+(global-display-line-numbers-mode 1)
+(add-hook 'help-mode-hook (lambda _ (visual-line-mode 1) (message "")))
 
 ;; Terminals on the leader: edom binds C-c C-t and the like, in a terminal only.
 (leader-group "t" "Terminal")

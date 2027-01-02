@@ -40,6 +40,22 @@ doing nothing. GNU Emacs's own test suites for buffers, editing, keymaps and the
 packages such as markdown-mode, which-key, consult and magit-section, are the measure; the
 numbers and how to reproduce them are in [`design/measurements.md`](design/measurements.md).
 
+## How does it compare with other editors?
+
+- **GNU Emacs** runs everywhere and has four decades of packages. edom has a fraction of
+  its features, runs Elisp libraries but not yet Emacs's big packages, and has a core that
+  keeps input and drawing out of Lisp's reach.
+- **Neovim** is a mature, portable, fast modal editor programmed in Lua. edom emulates Vim
+  through evil, and adds Emacs's introspection and web pages as buffers.
+- **Zed** is a polished, collaborative, GPU-drawn editor in Rust with Wasm extensions.
+  edom is far less finished and aims at Emacs's kind of programmability instead.
+- **Lem** is an Emacs-like editor written in Common Lisp that runs on several systems.
+  edom splits a Rust core from its Lisp and runs only on macOS.
+- **Nyxt** is a keyboard-driven web browser programmed in Common Lisp. edom is an editor
+  that also shows web pages, with much less of a browser around them.
+- **emacs-ng** extends GNU Emacs itself and keeps compatibility with its implementation.
+  edom rebuilds the core and aims at the manual's interface instead.
+
 ## Why Racket?
 
 Racket is a good place to build languages: `#lang control` and `#lang elisp-lite` are each a
