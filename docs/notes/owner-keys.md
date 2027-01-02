@@ -283,7 +283,7 @@ evil-collection's ediff keys are for ediff, which edom does not have.
 | `F` | `jj` | majutsu-git-fetch-transient | `majutsu-git-fetch-transient` | core | ported |  |
 | `P` | `jj` | majutsu-git-push-transient | `majutsu-git-push-transient` | core | ported | `-a`, `-t`, `-D`, `-E`, `-P`, `-y`, `=r` remote, `-b` bookmark, `-c` change; `p` pushes. |
 | `i` | `jj` | my/majutsu-gitignore | `majutsu-ignore` | core | have |  |
-| `A` | `jj` | agent-review-majutsu | `majutsu-new-after` | core | conflict | edom has no agent-review; `A` is majutsu's new-after until it has. |
+| `A` | `jj` | agent-review-majutsu | `majutsu-new-with-after` | core | conflict | edom has no agent-review; `A` is majutsu's new-after until it has. |
 | `C-j` | `jj` | magit-section-forward (majutsu-evil) | `section-forward` | core | ported |  |
 | `C-k` | `jj` | magit-section-backward (majutsu-evil) | `section-backward` | core | ported |  |
 | `C-n` | `jj` | my/next-thing | `section-forward` | core | have |  |
@@ -409,7 +409,7 @@ keys that edom's small magit and dired have.
 | `D` | `magit` | magit-diff-refresh | `magit-diff-refresh` | core | ported | The shown diff's arguments; `g` refresh, `s` set defaults, `t` refine, `+`, `=`, `0` context. |
 | `+` | `magit` | magit-diff-more-context | `magit-diff-more-context` | core | ported |  |
 | `=` | `magit` | magit-diff-less-context | `magit-diff-less-context` | core | ported | evil-collection's key for magit's `-`. |
-| `0` | `magit` | magit-diff-default-context | `magit-diff-default-context` | core | ported | Shadows evil's `0` in magit's read-only buffers. |
+| `0` | `magit` | evil-beginning-of-line | `evil-beginning-of-line` | core | have | evil-collection leaves `0` to evil; `M-x magit-diff-default-context` resets the context. |
 | `g d` | `magit` | magit-jump-to-diffstat-or-diff | `magit-jump-to-diffstat-or-diff` | core | ported | evil-collection's key for magit's `j`. |
 | `C-RET` | `magit` | magit-diff-visit-worktree-file | `magit-diff-visit-worktree-file` | core | ported |  |
 | `F` | `magit` | magit-pull | `magit-pull` | core | ported | `p`, `u`, `e`; `-f`, `-r`, `-A`, `-F`. |
@@ -465,8 +465,8 @@ majutsu's transients are menus (VC-0007); the second key runs what the first ope
 | `S` | `jj` | majutsu-split | `majutsu-split` | core | ported | `s` with the file at point or files read; `-p`. No hunk selection. |
 | `a` | `jj` | majutsu-absorb | `majutsu-absorb` | core | ported | `a` from the change at point (the file at point only, on one). |
 | `b` | `jj` | majutsu-bookmark | `majutsu-bookmark` | core | ported | `c`, `s`, `m`, `M`, `r`, `t`, `u`, `d`, `f`. |
-| `X` | `jj` | majutsu-op-transient | `majutsu-operation` | core | ported | `l` the operation log (`u` restore, `r` revert at point there), `u`, `r`, `R`, `V`. |
-| `L` | `jj` | majutsu-log-transient | `majutsu-log-options` | core | ported | `-r` revset, `-n` limit, `g` reads the log with them. |
+| `X` | `jj` | majutsu-op-transient | `majutsu-op-transient` | core | ported | `l` the operation log (`u` restore, `r` revert at point there), `u`, `r`, `R`, `V`. |
+| `L` | `jj` | majutsu-log-transient | `majutsu-log-transient` | core | ported | `-r` revset, `-n` limit, `g` reads the log with them. |
 | `R` | `jj` | majutsu-restore | `majutsu-restore` | core | ported | The file at point or the whole change, after a yes. |
 
 ## Evil defaults edom lacks

@@ -776,8 +776,8 @@ With evil off, the keys are Emacs's dired's:
 |---|---|---|---|
 | `[` | `magit` | `section-backward-sibling` | Move to the previous section at the same level. |
 | `]` | `magit` | `section-forward-sibling` | Move to the next section at the same level. |
-| `g j` | `magit` | `section-forward` | Move to the heading of the next section (a change, a file, a hunk), as magit-section-forward does. |
-| `g k` | `magit` | `section-backward` | Move to the heading of the section point is in, or of the section before, as magit-section-backward does. |
+| `g j` | `magit` | `section-forward-sibling` | Move to the next section at the same level. |
+| `g k` | `magit` | `section-backward-sibling` | Move to the previous section at the same level. |
 | `g r` | `magit` | `edom-vc-refresh` | Read the buffer again from the repository: runs jj or git. |
 | `q` | `magit` | `edom-vc-quit` | Leave a rebase or squash that waits for a destination; otherwise show in the window the buffer it showed before. |
 | `RET` | `magit` | `edom-vc-visit` | Show what is at point: a change or commit in its own buffer, a file in a buffer visiting it, a hunk's line in its file. |
@@ -791,7 +791,7 @@ With evil off, the keys are Emacs's dired's:
 | `-` | `magit` | `magit-reverse` | Reverse the hunk or file at point in the working tree after a yes (git apply --reverse); on a commit, revert its changes without committing. |
 | `+` | `magit` | `magit-diff-more-context` | Show more lines of context around each change (a prefix argument says how many more), and read the diff again. |
 | `=` | `magit` | `magit-diff-less-context` | Show fewer lines of context around each change, and read the diff again. |
-| `0` | `magit` | `magit-diff-default-context` | Show git's default lines of context again. |
+| `0` | `magit` | `evil-beginning-of-line` | Move to the start of the line. After a count has been started, 0 is a digit instead. |
 | `D` | `magit` | `magit-diff-refresh` | The menu of the diff shown (magit-diff-refresh): change its arguments and g reads it again with them, s also makes them the repository's; t toggles refinement; +, = and 0 change the context. |
 | `g d` | `magit` | `magit-jump-to-diffstat-or-diff` | On a file of the diffstat, go to its diff; elsewhere, go to the diffstat. |
 | `C-RET` | `magit` | `magit-diff-visit-worktree-file` | Visit the working tree's file at point, at the line of the hunk at point, whatever the diff compares. |
@@ -819,6 +819,53 @@ With evil off, the keys are Emacs's dired's:
 | `u` | `magit` | `magit-unstage` | Unstage the hunk or file at point; on Staged changes everything (git reset, git apply --cached --reverse). |
 | `x` | `magit` | `magit-discard` | Throw away the hunk or file at point after a yes: an unstaged change goes back to what is staged, a staged hunk goes from the index and the file, an untracked file is deleted. |
 | `z` | `magit` | `magit-stash` | The stash menu (magit-stash): stash, apply, pop, drop, list. |
+| `!` | `magit` | `magit-run` | The run menu (magit-run). |
+| `%` | `magit` | `magit-worktree` | The worktree menu (magit-worktree). |
+| `'` | `magit` | `magit-submodule` | The submodule menu (magit-submodule). |
+| `1` | `magit` | `section-show-level-1` | Show the section at point, or each the region covers, and what is around it down to level 1, and fold what is deeper (magit-section-show-level-1). |
+| `2` | `magit` | `section-show-level-2` | Show the section at point, or each the region covers, and what is around it down to level 2, and fold what is deeper (magit-section-show-level-2). |
+| `3` | `magit` | `section-show-level-3` | Show the section at point, or each the region covers, and what is around it down to level 3, and fold what is deeper (magit-section-show-level-3). |
+| `4` | `magit` | `section-show-level-4` | Show the section at point, or each the region covers, and what is around it down to level 4, and fold what is deeper (magit-section-show-level-4). |
+| `B` | `magit` | `magit-bisect` | The bisect menu (magit-bisect). |
+| `C` | `magit` | `magit-clone` | The clone menu (magit-clone). |
+| `H` | `magit` | `magit-describe-section` | Say what the section at point is. |
+| `I` | `magit` | `magit-init` | Create a repository in a directory read, and show its status. |
+| `J` | `magit` | `magit-display-repository-buffer` | Show another of magit's buffers of this repository, read by name. |
+| `K` | `magit` | `magit-file-untrack` | Stop tracking a file read (the one at point first), or those of the region; the files stay (git rm --cached). |
+| `L` | `magit` | `magit-log-refresh` | The menu of the log shown (magit-log-refresh): change its arguments and g reads it again with them. |
+| `M` | `magit` | `magit-remote` | The remote menu (magit-remote): add, rename and remove remotes, and their variables. |
+| `Q` | `magit` | `magit-git-command` | Run git with arguments read, in the repository; ` shows what it said. |
+| `R` | `magit` | `magit-file-rename` | Rename or move a tracked file (git mv). |
+| `T` | `magit` | `magit-notes` | The notes menu (magit-notes). |
+| `V` | `magit` | `evil-visual-line` | Select lines: enter linewise visual state, or leave it. |
+| `W` | `magit` | `magit-patch` | The patch menu (magit-patch). |
+| `X` | `magit` | `magit-file-untrack` | Stop tracking a file read (the one at point first), or those of the region; the files stay (git rm --cached). |
+| `Y` | `magit` | `magit-cherry` | Show the commits of a branch that another does not have (git cherry): + for those that are not there, - for those there as another commit. |
+| `Z` | `magit` | `magit-worktree` | The worktree menu (magit-worktree). |
+| `^` | `magit` | `section-up` | Move to the heading of the section around the one point is in (magit-section-up). |
+| `g R` | `magit` | `magit-refresh-all` | Read every view of this repository again. |
+| `g h` | `magit` | `section-up` | Move to the heading of the section around the one point is in (magit-section-up). |
+| `i` | `magit` | `magit-gitignore` | The ignore menu (magit-gitignore). |
+| `o` | `magit` | `magit-reset-quickly` | Reset HEAD and the index to a revision; with a prefix argument the working tree too. |
+| `v` | `magit` | `evil-visual-line` | Select lines: enter linewise visual state, or leave it. |
+| `w` | `magit` | `magit-am` | The menu of mailed patches (magit-am). |
+| `y b` | `magit` | `magit-copy-buffer-revision` | Copy the hash of the commit the buffer shows: a revision's, the second side of a diff's range, else HEAD's. |
+| `y r` | `magit` | `magit-show-refs` | Show the branches, remote branches and tags (magit-show-refs); there, the menu of what is shown. |
+| `y s` | `magit` | `magit-copy-section-value` | Copy what the section at point is of: a commit's hash (a branch's or tag's too; with a prefix argument its name), a file's path, a stash's name. |
+| `y y` | `magit` | `evil-yank-line` | Copy the line into the register. |
+| `~` | `magit` | `magit-diff-default-context` | Show git's default lines of context again. |
+| `DEL` | `magit` | `magit-diff-show-or-scroll-down` | Show the commit, branch or stash at point in another window; when it is shown, scroll it a page back. |
+| `S-SPC` | `magit` | `magit-diff-show-or-scroll-up` | Show the commit, branch or stash at point in another window; when it is shown, scroll it a page on. |
+| `S-DEL` | `magit` | `magit-diff-show-or-scroll-down` | Show the commit, branch or stash at point in another window; when it is shown, scroll it a page back. |
+| `M-1` | `magit` | `section-show-level-1-all` | Show every section down to level 1, and fold what is deeper (magit-section-show-level-1-all). |
+| `M-2` | `magit` | `section-show-level-2-all` | Show every section down to level 2, and fold what is deeper (magit-section-show-level-2-all). |
+| `M-3` | `magit` | `section-show-level-3-all` | Show every section down to level 3, and fold what is deeper (magit-section-show-level-3-all). |
+| `M-4` | `magit` | `section-show-level-4-all` | Show every section down to level 4, and fold what is deeper (magit-section-show-level-4-all). |
+| `M-n` | `magit` | `section-forward-sibling` | Move to the next section at the same level. |
+| `M-p` | `magit` | `section-backward-sibling` | Move to the previous section at the same level. |
+| `M-w` | `magit` | `magit-copy-buffer-revision` | Copy the hash of the commit the buffer shows: a revision's, the second side of a diff's range, else HEAD's. |
+| `C-b` | `magit` | `scroll-down-command` | Scroll the view backward by a screenful, or by the prefix argument in lines. |
+| `C-f` | `magit` | `scroll-up-command` | Scroll the view forward by a screenful, or by the prefix argument in lines. |
 
 ## jj
 
@@ -826,8 +873,8 @@ With evil off, the keys are Emacs's dired's:
 |---|---|---|---|
 | `[` | `jj` | `section-backward-sibling` | Move to the previous section at the same level. |
 | `]` | `jj` | `section-forward-sibling` | Move to the next section at the same level. |
-| `g j` | `jj` | `section-forward` | Move to the heading of the next section (a change, a file, a hunk), as magit-section-forward does. |
-| `g k` | `jj` | `section-backward` | Move to the heading of the section point is in, or of the section before, as magit-section-backward does. |
+| `g j` | `jj` | `section-forward-sibling` | Move to the next section at the same level. |
+| `g k` | `jj` | `section-backward-sibling` | Move to the previous section at the same level. |
 | `g r` | `jj` | `edom-vc-refresh` | Read the buffer again from the repository: runs jj or git. |
 | `q` | `jj` | `edom-vc-quit` | Leave a rebase or squash that waits for a destination; otherwise show in the window the buffer it showed before. |
 | `RET` | `jj` | `edom-vc-visit` | Show what is at point: a change or commit in its own buffer, a file in a buffer visiting it, a hunk's line in its file. |
@@ -838,42 +885,51 @@ With evil off, the keys are Emacs's dired's:
 | `C-k` | `jj` | `section-backward` | Move to the heading of the section point is in, or of the section before, as magit-section-backward does. |
 | `C-n` | `jj` | `section-forward` | Move to the heading of the next section (a change, a file, a hunk), as magit-section-forward does. |
 | `C-p` | `jj` | `section-backward` | Move to the heading of the section point is in, or of the section before, as magit-section-backward does. |
-| `.` | `jj` | `majutsu-goto-working-copy` | Move to the working-copy change (@) in the log. |
 | `?` | `jj` | `majutsu-dispatch` | majutsu-dispatch: every jj command and menu with its key. |
-| `A` | `jj` | `majutsu-new-after` | Start a new change after the change at point, before its children (jj new -A). |
+| `A` | `jj` | `majutsu-new-with-after` | Start a new change after the change at point, before its children (jj new --insert-after). |
 | `C` | `jj` | `majutsu-commit` | Edit the working copy's description in a buffer; C-c C-c finishes the change with it and starts a new one on top (jj commit). |
-| `D` | `jj` | `majutsu-diff-transient` | The diff menu: its arguments (-- files, -b, -w, -U context, -s stat), remembered for the repository, and d the change at point, r from and to, w the working copy against a revision, i an interdiff, v the evolution log; g reads the diff shown again with them. |
-| `+` | `jj` | `majutsu-diff-more-context` | Show more lines of context around each change, and read the diff again. |
-| `=` | `jj` | `majutsu-diff-less-context` | Show fewer lines of context around each change, and read the diff again. |
-| `0` | `jj` | `majutsu-diff-default-context` | Show jj's default lines of context again. |
-| `g d` | `jj` | `majutsu-jump-to-diffstat-or-diff` | On a file of the diffstat, go to its diff; elsewhere, go to the diffstat. |
+| `D` | `jj` | `majutsu-diff-dwim` | Show what the change at point did, or the changes in the region together: their description and diff. In a buffer of diffs, read what it shows again. From the diff menu, show what is picked there. |
 | `C-RET` | `jj` | `majutsu-diff-visit-worktree-file` | Visit the working copy's file at point, at the line of the hunk at point. |
 | `F` | `jj` | `majutsu-git-fetch-transient` | The fetch menu (majutsu-git-fetch-transient). |
-| `I` | `jj` | `majutsu-new-before` | Start a new change before the change at point (jj new -B). |
-| `L` | `jj` | `majutsu-log-options` | The log menu: set the revset (-r) and the limit (-n) the log is read with, then g reads it again with them. |
-| `O` | `jj` | `majutsu-new` | Start a new change on top of the change at point and make it the working copy (jj new). |
+| `I` | `jj` | `majutsu-new-with-before` | Start a new change before the change at point (jj new --insert-before). |
+| `L` | `jj` | `majutsu-log-transient` | Open the menu of the log's arguments (its revset, limit, order, graph and files), as the log has them; in the operation log and an evolution, of theirs. |
+| `O` | `jj` | `majutsu-new-dwim` | Start a new change on top of the change at point, or of every change in the region, and make it the working copy (jj new). With a prefix argument, open the menu of new changes. |
 | `P` | `jj` | `majutsu-git-push-transient` | The push menu (majutsu-git-push-transient). |
 | `R` | `jj` | `majutsu-restore` | Undo the changes of the change at point to the file at point, or all of them, after a yes (jj restore --changes-in). |
 | `S` | `jj` | `majutsu-split` | The split menu (majutsu-split). |
-| `X` | `jj` | `majutsu-operation` | The operation menu (majutsu-op-transient): the operation log, undo, redo, restore and revert. |
+| `X` | `jj` | `majutsu-op-transient` | The operation menu (majutsu-op-transient): the operation log, undo, redo, restore and revert. |
 | `a` | `jj` | `majutsu-absorb` | The absorb menu (majutsu-absorb): move each change of the change at point into the ancestor that last touched its lines. |
 | `b` | `jj` | `majutsu-bookmark` | The bookmark menu (majutsu-bookmark). |
 | `c` | `jj` | `majutsu-describe` | Edit the description of the change at point in a buffer; C-c C-c describes the change with it (jj describe), C-c C-k leaves it. |
 | `d` | `jj` | `majutsu-diff` | Show the change at point (or the working copy): its description and its diff; with the region on two changes or more in the log, the diff from the oldest to the newest. |
-| `e` | `jj` | `majutsu-edit` | Make the change at point the working copy (jj edit). |
+| `e` | `jj` | `majutsu-edit-changeset` | Make the change at point the working copy (jj edit). Buffers of files that change are reverted. With a prefix argument, an immutable change too. |
 | `f` | `jj` | `majutsu-git-fetch-transient` | The fetch menu (majutsu-git-fetch-transient). |
 | `i` | `jj` | `majutsu-ignore` | Read a pattern, starting with the file at point, and add it to the .gitignore at the root of the workspace. |
 | `o` | `jj` | `majutsu-new` | Start a new change on top of the change at point and make it the working copy (jj new). |
 | `r` | `jj` | `majutsu-rebase` | The rebase menu (majutsu-rebase): pick what moves, then the destination in the log. |
 | `s` | `jj` | `majutsu-squash` | The squash menu (majutsu-squash). |
 | `u` | `jj` | `majutsu-undo` | Undo the last jj operation after a yes (jj undo); the question says what it was. |
-| `x` | `jj` | `majutsu-abandon` | Abandon the change at point after a yes: it leaves the log and its descendants move onto its parent (jj abandon). |
+| `x` | `jj` | `majutsu-delete-thing` | Delete what is at point, after a yes: abandon a change (every change in the region), delete a bookmark or a tag, forget a workspace. |
 | `z M` | `jj` | `section-hide-children` | Fold each section in the section at point to its heading. |
 | `z R` | `jj` | `section-show-children` | Show the section at point and each section in it. |
 | `z a` | `jj` | `section-toggle` | Fold the section at point, or show it again: its heading stays. |
 | `z c` | `jj` | `section-hide` | Fold the section at point to its heading. |
 | `z o` | `jj` | `section-show` | Show the body of the section at point. |
 | `C-r` | `jj` | `majutsu-redo` | Redo the operation the last majutsu-undo undid (jj redo). |
+| `!` | `jj` | `majutsu-command` | The menu that runs a command line (majutsu-command). |
+| `*` | `jj` | `majutsu-workspace` | The workspace menu (majutsu-workspace). |
+| `>` | `jj` | `majutsu-sparse` | The menu of sparse patterns (majutsu-sparse). |
+| `_` | `jj` | `majutsu-revert` | The revert menu: V makes a change that undoes the ones picked (r), onto (o), after (a) or before (b) another. |
+| `M-1` | `jj` | `section-show-level-1-all` | Show every section down to level 1, and fold what is deeper (magit-section-show-level-1-all). |
+| `M-2` | `jj` | `section-show-level-2-all` | Show every section down to level 2, and fold what is deeper (magit-section-show-level-2-all). |
+| `M-3` | `jj` | `section-show-level-3-all` | Show every section down to level 3, and fold what is deeper (magit-section-show-level-3-all). |
+| `M-4` | `jj` | `section-show-level-4-all` | Show every section down to level 4, and fold what is deeper (magit-section-show-level-4-all). |
+| `M-n` | `jj` | `section-forward-sibling` | Move to the next section at the same level. |
+| `M-p` | `jj` | `section-backward-sibling` | Move to the previous section at the same level. |
+| `C-/` | `jj` | `majutsu-undo` | Undo the last jj operation after a yes (jj undo); the question says what it was. |
+| `C-?` | `jj` | `majutsu-redo` | Redo the operation the last majutsu-undo undid (jj redo), after a yes. |
+| `C-c TAB` | `jj` | `section-cycle` | Show a little more of the section at point each time: its children's headings, theirs, everything; then fold it (magit-section-cycle). |
+| `C-x 4 RET` | `jj` | `majutsu-diff-visit-file-other-window` | Visit the file at point, at the line of the hunk at point, in the side of the diff the line is on, in another window. |
 
 ## Other buffers
 

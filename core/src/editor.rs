@@ -1924,7 +1924,7 @@ impl Editor {
     /// session hands to the Lisp host as if the key had run it. A native command does the
     /// part that needs the core (what is selected, the buffer's file) and Lisp the rest.
     /// Ignored when the native command fails or was run by another command.
-    pub(crate) fn then_run_lisp(&mut self, name: &str, args: Vec<Value>) {
+    pub fn then_run_lisp(&mut self, name: &str, args: Vec<Value>) {
         self.then_lisp = Some((name.to_owned(), args));
     }
 

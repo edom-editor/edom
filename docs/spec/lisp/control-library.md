@@ -366,7 +366,7 @@ and answers its value. BUFFER is an id or a name, the current buffer when not gi
 | `(minibuffer-set-candidates CANDIDATES)` | whether its open prompt took them | `minibuffer-set-candidates` |
 | `(project-current [MAYBE-PROMPT DIRECTORY])`, `(project-root PROJECT)` | a project (its root, a directory name) or #f; the root | `project-current` |
 | `(trusted-or-ask DIRECTORY REASON [WHAT])` | #t or #f | `trusted-or-ask` |
-| `(display-buffer BUFFER [ACTION])`, `(pop-to-buffer BUFFER)` | #t | `display-buffer` |
+| `(display-buffer BUFFER [ACTION] [#:beside OTHER])`, `(pop-to-buffer BUFFER)` | #t | `display-buffer` |
 | `(pdf-sync-forward BUFFER FILE LINE)` | #t | `pdf-sync-forward` |
 | `(string-search NEEDLE HAYSTACK [START])`, `(plist-get PLIST PROP)` | an index or nil; the value or nil | - |
 
@@ -1180,7 +1180,11 @@ each other.
   signalled in the same step as the question, so that nothing (a prompt) comes between.
 - **R143** `display-buffer` MUST show BUFFER in the window of the current workspace that
   shows it, else in another window, the selected window staying selected; `pop-to-buffer`
-  the same and select it (spec/packages/model.md R37). `pdf-sync-forward` runs a PDF
+  the same and select it (spec/packages/model.md R37). With `#:beside OTHER`, a buffer,
+  `display-buffer` MUST use OTHER's workspace, whichever is on screen: BUFFER moves there,
+  the windows that showed it elsewhere closing, and is shown in the window there that shows
+  it, else at the right of OTHER's, fitted to its text, at most 80 columns or half the area;
+  where no window shows OTHER it is shown in none. `pdf-sync-forward` runs a PDF
   buffer's forward search for LINE of FILE (spec/web/pdf.md R126).
 - **R144** `string-search` MUST answer where NEEDLE first is in HAYSTACK at or after START
   (0), case never folded and the match data untouched, or nil; START past the end is "args

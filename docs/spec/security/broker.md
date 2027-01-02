@@ -151,7 +151,8 @@ No commands, settings or hooks of its own.
   `PATH` lookup.
 - **R12** `spawn_as` (the pickers' and packages' reading runs) MUST first apply the project
   environment of the command's directory (or the editor's current directory), waiting for
-  it at most `PROJECT_ENV_WAIT` (60 s), then check (R11), then start. `spawn_piped` and
+  it at most `PROJECT_ENV_WAIT` (60 s), or not at all for a command made
+  `without_env_wait`, then check (R11), then start. `spawn_piped` and
   `prepare_pty`/`spawn_pty` MUST apply the environment computed before without waiting.
   The environment is checked as part of the command (R11 sees it). `bare()` gives a copy
   with no project environments, through which direnv itself runs.

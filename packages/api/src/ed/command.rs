@@ -21,6 +21,27 @@ impl Ed<'_> {
             .run_command_as(principal.replayed(), name, prefix_arg, args)
     }
 
+    /// Have the Lisp command `name` run with `args` once the command that calls this has
+    /// returned, as the rest of the same key (Emacs's `call-interactively` of it in the
+    /// command's last place). Ignored when the calling command fails, or was itself run by
+    /// another command. Only a command declared external may hand on to an external one.
+    /// Fails when there is no such command, when it evaluates code, and for anyone but the
+    /// owner: nobody's code gets a command run with more rights than its own this way.
+    pub fn then_run_lisp(&mut self, name: &str, args: Vec<Value>) -> Result<(), WireError> {
+        let refused = |why: String| Err(WireError::new("not-allowed", why));
+        if self.core().principal().is_guarded() {
+            return refused(format!("Only the owner's key goes on with {name}"));
+        }
+        if self.core().command_evaluates(name) {
+            return refused(format!("{name} evaluates code: no command goes on with it"));
+        }
+        if self.core().command(name).is_none() {
+            return refused(format!("There is no command {name}"));
+        }
+        self.core_mut().then_run_lisp(name, args);
+        Ok(())
+    }
+
     /// Define a native command (decision 0059):
     /// `ed.define_command(Command::new(name, effect, doc, here!()).keys(..).run(f))`.
     /// Defining a command again replaces it.

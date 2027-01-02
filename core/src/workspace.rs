@@ -546,6 +546,62 @@ impl Editor {
                 "The buffer is in workspace {name} already"
             )));
         }
+        self.leave_workspace(buffer, from, to);
+        if let Some(workspace) = self.ws_mut(to) {
+            workspace.current = buffer;
+            workspace.touch(buffer);
+        }
+        self.window_show(to, buffer);
+        if self.workspace == from {
+            let shown = self
+                .workspace_current_buffer(from)
+                .expect("the workspace exists");
+            self.set_current(shown);
+            self.goal_column = None;
+            self.own_selected_point();
+        } else if self.workspace == to {
+            self.set_current(buffer);
+            self.own_selected_point();
+        }
+        self.retire_workspace_placeholder(to, buffer);
+        self.note_session_change();
+        Ok(())
+    }
+
+    /// Make `buffer` one of workspace `to`'s, shown in none of its windows yet, closing the
+    /// windows that showed it where it was ([`Editor::display_buffer_beside`]). Fails while
+    /// a prompt is open if the workspace it leaves shows it as its current buffer.
+    pub(crate) fn carry_buffer_to_workspace(
+        &mut self,
+        buffer: BufferId,
+        to: NodeId,
+    ) -> Result<(), WireError> {
+        self.ws(to).ok_or_else(|| no_workspace(to))?;
+        let Some(from) = self.buffer_workspace(buffer).filter(|from| *from != to) else {
+            return Ok(());
+        };
+        if self.workspace_current_buffer(from) == Some(buffer) {
+            self.refuse_in_prompt()?;
+        }
+        for window in self.buffer_windows(buffer) {
+            // The only window of a workspace stays, showing another buffer.
+            let _ = self.delete_window(window);
+        }
+        self.leave_workspace(buffer, from, to);
+        if self.workspace == from && self.current == buffer {
+            let shown = self
+                .workspace_current_buffer(from)
+                .expect("the workspace exists");
+            self.set_current(shown);
+            self.goal_column = None;
+            self.own_selected_point();
+        }
+        self.note_session_change();
+        Ok(())
+    }
+
+    /// Put `buffer` in `to`, and see to it that `from` keeps a current buffer of its own.
+    fn leave_workspace(&mut self, buffer: BufferId, from: NodeId, to: NodeId) {
         self.reparent_node(buffer, to);
         // A guest of the workspace it moves to is its own now.
         if let Some(workspace) = self.ws_mut(to) {
@@ -568,25 +624,6 @@ impl Editor {
             }
         }
         self.windows_after_move(buffer, from);
-        if let Some(workspace) = self.ws_mut(to) {
-            workspace.current = buffer;
-            workspace.touch(buffer);
-        }
-        self.window_show(to, buffer);
-        if self.workspace == from {
-            let shown = self
-                .workspace_current_buffer(from)
-                .expect("the workspace exists");
-            self.set_current(shown);
-            self.goal_column = None;
-            self.own_selected_point();
-        } else if self.workspace == to {
-            self.set_current(buffer);
-            self.own_selected_point();
-        }
-        self.retire_workspace_placeholder(to, buffer);
-        self.note_session_change();
-        Ok(())
     }
 
     /// The workspace called `name`, made at the end of the row if there is none.

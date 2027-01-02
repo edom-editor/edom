@@ -130,7 +130,8 @@ None of this part's own. `terminal-run` uses the terminals' shell and start size
   is started.
 - **R3.** `spawn_as` (and the pickers' `spawn`) waits for the project environment of the
   command's directory while it is being computed, `PROJECT_ENV_WAIT` (60 s, monotonic) at
-  most, and so MUST NOT be called on the editor's thread. `spawn_piped`, `spawn_pty` and
+  most, and so MUST NOT be called on the editor's thread; for a command that says so
+  (`ProcessCommand::without_env_wait`, a git that only reads) it MUST NOT wait either. `spawn_piped`, `spawn_pty` and
   `prepare_pty` MUST NOT wait: a child started while the environment is computed gets the one
   computed before, if any.
 - **R4.** A read-only child (`RealProcesses::spawn`) has standard input `/dev/null` and its

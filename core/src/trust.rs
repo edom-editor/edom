@@ -123,6 +123,9 @@ struct State {
     declined: Vec<PathBuf>,
     /// When each saved and session root was trusted, wall time in seconds (R64).
     since: HashMap<PathBuf, i64>,
+    /// The Lisp packages whose programs may run a project's code wherever it is
+    /// ([`TRUSTED_CODE_PACKAGES`], R65).
+    packages: std::collections::BTreeSet<String>,
 }
 
 /// The directories the owner trusts. Cheap to clone: every copy is the same list, shared by
@@ -207,6 +210,11 @@ impl Trust {
             return false;
         }
         matches!(self.cover(&self.resolve(dir)), Cover::Trusted(_))
+    }
+
+    /// Whether the owner lets `package`'s programs run code from any directory (R65).
+    pub(crate) fn package_allowed(&self, package: &str) -> bool {
+        self.lock().packages.contains(package)
     }
 
     /// What covers the resolved `dir` (see [`Cover`]).
@@ -521,7 +529,29 @@ fn not_trusted(message: impl Into<String>) -> WireError {
     WireError::new(NOT_TRUSTED, message)
 }
 
+/// The setting that names the Lisp packages trusted to run a project's code in any
+/// directory (spec/security/grants-trust.md#R65).
+pub const TRUSTED_CODE_PACKAGES: &str = "trusted-code-packages";
+
 impl Editor {
+    /// Whether [`TRUSTED_CODE_PACKAGES`] names `package`; the choke point is told what the
+    /// setting says now.
+    pub(crate) fn package_runs_code_anywhere(&self, package: &str) -> bool {
+        let packages = match self.setting_value(TRUSTED_CODE_PACKAGES) {
+            Some(edom_protocol::Value::List(items)) => items
+                .into_iter()
+                .filter_map(|v| match v {
+                    edom_protocol::Value::Str(s) => Some(s),
+                    _ => None,
+                })
+                .collect(),
+            _ => std::collections::BTreeSet::new(),
+        };
+        let trusted = packages.contains(package);
+        self.trust().lock().packages = packages;
+        trusted
+    }
+
     /// The directories the owner trusts.
     pub fn trust(&self) -> &Trust {
         self.broker.processes().trust()
@@ -1209,6 +1239,21 @@ impl Editor {
 }
 
 pub(crate) fn install(ed: &mut Editor) {
+    static PACKAGE: crate::package::SettingKind = crate::package::SettingKind::Str;
+    ed.define_core_setting(
+        crate::settings::spec(
+            TRUSTED_CODE_PACKAGES,
+            crate::package::SettingKind::ListOf(&PACKAGE),
+            edom_protocol::Value::nil(),
+            "Lisp packages whose programs may run a project's code in any directory, trusted \
+             or not, so that they never ask (trust-directory): (setopt trusted-code-packages \
+             '(\"edom-lamd\")). Such a package still runs only the programs it was granted. \
+             Opening a stranger's project and running the package's commands there runs that \
+             project's code.",
+        )
+        .owner_only(),
+        None,
+    );
     ed.define_command(
         Command::new(
             "trust-directory",

@@ -36,6 +36,13 @@
   (rust (hand "ed/command.rs" "run_command_as")
         (signature "(&mut self, principal: crate::principal::Principal, name: &str, prefix_arg: Option<i64>, args: Vec<Value>) -> KeyOutcome")))
 
+(operation then-run-lisp
+  (doc "Have the Lisp command `name` run with `args` once the command that calls this has"
+       "returned, as the rest of the owner's key (spec/packages/api.md#R51).")
+  (effect (at-most caller)) (decide none) (answer sync) (wire none)
+  (rust (hand "ed/command.rs" "then_run_lisp")
+        (signature "(&mut self, name: &str, args: Vec<Value>) -> Result<(), WireError>")))
+
 (operation where-is
   (doc "Every `(layer, key sequence)` bound to `command`, whether or not the layer is active.")
   (effect pure) (decide none) (answer sync) (wire none)

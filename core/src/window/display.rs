@@ -139,6 +139,50 @@ impl Editor {
         Ok(window)
     }
 
+    /// Show `buffer` with what it says of `beside`, as the Agda mode shows its information:
+    /// in `beside`'s workspace, whichever is on screen (`buffer` moves there), in the
+    /// window there that shows it, else at the right of `beside`'s, fitted to its text and
+    /// at most 80 columns or half the area. Where no window shows `beside`, in none.
+    pub fn display_buffer_beside(
+        &mut self,
+        buffer: BufferId,
+        beside: BufferId,
+        select: bool,
+    ) -> Result<(), WireError> {
+        const COLUMNS: usize = 80;
+        let Some(workspace) = self.buffer_workspace(beside) else {
+            return self
+                .display_buffer(buffer, &DisplayAction::new().select(select))
+                .map(|_| ());
+        };
+        self.carry_buffer_to_workspace(buffer, workspace)?;
+        let there = |ed: &Editor, b: BufferId| {
+            ed.buffer_windows(b)
+                .into_iter()
+                .find(|w| ed.window_workspace(*w) == Some(workspace))
+        };
+        let Some(base) = there(self, beside) else {
+            return Ok(());
+        };
+        let action = DisplayAction::new()
+            .from(base)
+            .side(Direction::Right)
+            .cells(COLUMNS)
+            .select(select);
+        let window = self.display_buffer(buffer, &action)?;
+        self.fit_window_unless_resized(window, |axis, (lines, columns), share| match axis {
+            Axis::Columns => {
+                let area = (columns as f64 / share).round();
+                (20, (COLUMNS as f64).min(area / 2.0).floor() as usize)
+            }
+            Axis::Rows => {
+                let area = (lines as f64 / share).round();
+                (2, (area * 0.35).floor() as usize)
+            }
+        });
+        Ok(())
+    }
+
     /// `fit-window-to-buffer` along the axis of the split `window` is in, between the
     /// bounds `bounds` gives for that axis, its lines and columns and its share of the
     /// area, unless the owner has resized it since it was last fitted here (R38). Returns

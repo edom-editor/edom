@@ -558,6 +558,14 @@ code that runs.
   itself a project (R63's marker test) or holds more than one, that "projects you put
   under it later will run their code unasked", and the reference MUST say it.
 
+- **R65** *A package the owner trusts everywhere.* The setting `trusted-code-packages`
+  (owner-only, default empty) names Lisp packages whose programs may run a project's code in
+  any directory. For such a package the Lisp's `trusted-or-ask` MUST answer true and queue no
+  question, and the choke point MUST NOT refuse its runs for want of trust in the directory,
+  unless another package that the setting does not name is behind the run. It gives nothing
+  else: the package runs only the programs it was granted, `Trust::allows` and every other
+  feature (direnv, git, language servers) answer as before, and no directory becomes trusted.
+
 Clocks (R64): the birth time and the trust time are wall time (UTC); a clock set back
 can only make a new directory look older than its root, which asks less, never more, and
 is accepted.
@@ -726,6 +734,7 @@ Of the twelfth pass's (2026-11-28), built with SEC-0176:
 |---|---|
 | R62 | the distribution's a_yes_given_for_one_feature_says_it_is_every_feature (seen failing first: the question named only "jj and git would run what its configuration names", and rust-analyzer then started with nothing said), the distribution's a_question_is_asked_once_per_project_and_session (the whole question) |
 | R63 | the distribution's a_wide_root_is_said_and_the_project_alone_is_offered_first (seen failing first: "~ is not trusted: ... Trust it?" with `no`, `yes`, the distribution's session only) |
+| R65 | `tests/integration/tests/lisp_builds.rs::a_package_trusted_everywhere_runs_code_unasked` |
 | R64 | `core/tests/trust.rs::a_project_made_under_a_trusted_directory_later_is_asked_about` (seen failing first, with the trust file in the old format, which main reads: the new project was trusted with no question), `::trusting_a_directory_that_is_not_a_project_says_so`, `core/src/trust.rs::tests::the_file_keeps_when_each_root_was_trusted` |
 
 R63's other wide roots (above the home folder, a disk, Desktop, Documents, a temporary

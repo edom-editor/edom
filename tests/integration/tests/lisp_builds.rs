@@ -70,6 +70,14 @@ const PACKAGE: &str = r#"#lang control
   (run-with-timer 0.3 nil
     (lambda () (message "secret: %S %S" (minibuffer-contents) (minibuffer-set-candidates '("mine")))))
   (read-passwd "Word: "))
+(define-command (lb-code dir) #:effect external "Run fake on the code of DIR."
+  (trusted-or-ask dir "fake would run the tests' code" "fake")
+  (compilation-start "fake" '("code") #:name "*code*" #:directory dir #:code-from dir
+                     #:on-exit (lambda (end) (message "code: %s" (plist-get end ':code)))))
+(define-command (lb-beside name other) #:effect local "Show NAME beside OTHER."
+  (display-buffer name #:beside other))
+(define-command lb-trust-me #:effect external "Try to trust itself."
+  (setopt trusted-code-packages '("lb")))
 (define-command (lb-trust dir) #:effect local "Ask about DIR's trust, failing with fake's refusal."
   (trusted-or-ask dir "fake would run the tests' code" "fake"))
 "#;
@@ -393,4 +401,72 @@ fn executable_find_answers_a_program_on_the_project_path_and_runs_nothing() {
     assert_eq!(message(&s), "found: nil");
     // The guarded package found a program its powers do not name, and ran nothing.
     assert!(processes.spawned().is_empty());
+}
+
+// spec: security/grants-trust#R65
+#[test]
+fn a_package_trusted_everywhere_runs_code_unasked() {
+    let (mut s, _dir, p, processes) = session("lisp-builds-trusted");
+    processes.piped_program("fake", |_| {
+        edom_core::FakePiped::new(|_| edom_core::FakePipeReply::default())
+    });
+    let dir = str(&p.to_string_lossy());
+    let refused = run(&mut s, "lb-code", vec![dir.clone()]).expect("not trusted");
+    assert!(refused.contains("is not trusted"), "{refused}");
+    until(&mut s, "the question", |s| {
+        prompt(s).contains("is not trusted")
+    });
+    press(&mut s, "C-g");
+    // The package cannot give itself that.
+    let refused = run(&mut s, "lb-trust-me", vec![]).expect("the owner's to set");
+    assert!(refused.contains("only the owner sets"), "{refused}");
+    assert!(processes.spawned().is_empty());
+    let named = |names: &[&str]| Value::List(names.iter().map(|n| str(n)).collect());
+    let setting = edom_core::TRUSTED_CODE_PACKAGES;
+    s.editor.set_setting(setting, named(&["lb"])).unwrap();
+    assert_eq!(run(&mut s, "lb-code", vec![dir.clone()]), None);
+    until(&mut s, "the run's end", |s| message(s) == "code: 0");
+    assert_eq!(processes.spawned()[0].args, ["code"]);
+    assert!(
+        !s.editor.is_trusted(&p),
+        "the directory itself stays untrusted"
+    );
+    // Taken back, it is refused again.
+    s.editor.set_setting(setting, named(&[])).unwrap();
+    assert!(run(&mut s, "lb-code", vec![dir]).is_some());
+    assert_eq!(processes.spawned().len(), 1);
+}
+
+// spec: lisp/control-library#R143
+#[test]
+fn a_buffer_is_shown_beside_another_in_that_ones_workspace() {
+    let (mut s, _dir, _p, _processes) = session("lisp-builds-beside");
+    let ed = &mut s.editor;
+    let home = ed.current_workspace();
+    let file = ed.create_buffer("file");
+    ed.switch_to_buffer(file).unwrap();
+    let window = ed.selected_window();
+    ed.run_command("workspace-new", None);
+    let away = ed.current_workspace();
+    assert_ne!(home, away);
+    let info = ed.create_buffer("info");
+    ed.switch_to_buffer(info).unwrap();
+    // From another workspace: nothing on screen changes but the window that showed it.
+    let beside = vec![str("info"), str("file")];
+    assert_eq!(run(&mut s, "lb-beside", beside.clone()), None);
+    let ed = &mut s.editor;
+    assert_eq!(ed.current_workspace(), away);
+    assert_ne!(ed.current_buffer(), info);
+    assert_eq!(ed.buffer_workspace(info), Some(home));
+    let shown = ed.buffer_windows(info);
+    assert_eq!(shown.len(), 1);
+    assert_eq!(ed.window_workspace(shown[0]), Some(home));
+    assert_eq!(
+        ed.window_buffer(window),
+        Some(file),
+        "the file keeps its window"
+    );
+    // Again: the same window.
+    assert_eq!(run(&mut s, "lb-beside", beside), None);
+    assert_eq!(s.editor.buffer_windows(info), shown);
 }

@@ -395,6 +395,10 @@ one manifest, decisions 0185 to 0187; 35: the deprecated `advise_command` remove
   package MUST NOT treat it as such for work begun under another principal, keeps such
   work (R43) with the principal it recorded when the work began, read again
   (`Principal::replayed`), and runs it with `Ed::run_command_as` for that principal. (D9.)
+- **R51.** `Ed::then_run_lisp` (additive) runs a Lisp command as the rest of the owner's key,
+  once the native command that asks has returned. It MUST fail for a guarded principal, for a
+  command that evaluates code and for one that is not defined, and is ignored when the asking
+  command fails or was itself run by another.
 - **R49.** *One facade per capability* (API 31, principals P8). A package MUST be lent the
   broker's capabilities one at a time: `Ed::files()` (the file choke point),
   `Ed::net()`, `Ed::processes()` (programs as its own `Principal::Core(NAME)`, held to its

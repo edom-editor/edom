@@ -72,6 +72,9 @@ pub struct ProcessCommand {
     /// configuration): it is started only if the owner has trusted the directory
     /// ([`crate::trust`]), and refused otherwise.
     pub code_from: Option<PathBuf>,
+    /// Start it at once, with the project environment computed before if any, where it would
+    /// wait for one still being computed ([`ProcessAccess::spawn_as`]).
+    pub no_env_wait: bool,
 }
 
 impl ProcessCommand {
@@ -84,7 +87,15 @@ impl ProcessCommand {
             unset: Vec::new(),
             pty: None,
             code_from: None,
+            no_env_wait: false,
         }
+    }
+
+    /// Do not wait for the project environment: for a program that needs nothing of it, as a
+    /// git that only reads.
+    pub fn without_env_wait(mut self) -> ProcessCommand {
+        self.no_env_wait = true;
+        self
     }
 
     /// Say that the program runs code from `dir`: refused unless `dir` is trusted.
@@ -619,6 +630,20 @@ impl ProcessAccess {
         &self.grants
     }
 
+    /// Whether the owner lets `principal` run code from any directory: a package they named
+    /// (`trusted-code-packages`), with no other package behind the run (grants-trust R65).
+    fn code_anywhere(&self, principal: &Principal) -> bool {
+        let Principal::Lisp { package, .. } = principal else {
+            return false;
+        };
+        self.trust.package_allowed(package)
+            && self
+                .on_behalf
+                .iter()
+                .chain(&self.chain)
+                .all(|behalf| self.trust.package_allowed(behalf))
+    }
+
     /// The capability check: a command that runs code from a directory the owner has not
     /// trusted is refused ([`ProcessCommand::code_from`]); then a principal may run only
     /// what is on its feature's list or what the owner granted it
@@ -668,7 +693,7 @@ impl ProcessAccess {
                     ),
                 ));
             }
-            if !self.trust.allows(dir) {
+            if !self.trust.allows(dir) && !self.code_anywhere(principal) {
                 return Err(ProcessError::new(
                     ProcessErrorKind::Denied,
                     format!(
@@ -722,6 +747,7 @@ impl ProcessAccess {
         if crate::remote::exec::is_remote(command) {
             return command.clone();
         }
+        let wait = wait.filter(|_| !command.no_env_wait);
         let dir = command.dir.clone().or_else(|| std::env::current_dir().ok());
         match dir.and_then(|dir| envs.env_for(&dir, wait, &self.bare())) {
             Some(changes) => apply_env(command, &changes),
@@ -767,7 +793,8 @@ impl ProcessAccess {
     }
 
     /// Start `command` for `principal`, to read what it prints. Waits for the environment
-    /// of its project ([`PROJECT_ENV_WAIT`] at most): call it off the editor's thread.
+    /// of its project ([`PROJECT_ENV_WAIT`] at most, and not at all for a command made
+    /// [`ProcessCommand::without_env_wait`]): call it off the editor's thread.
     /// Does not wait for the program.
     pub fn spawn_as(
         &self,
@@ -2734,6 +2761,36 @@ mod tests {
         // Nothing was run.
         assert!(processes.spawned().is_empty());
         let _ = std::fs::remove_dir_all(&tools);
+    }
+
+    // spec: platform/processes#R3, security/broker#R12
+    #[test]
+    fn a_command_may_say_not_to_wait_for_the_project_environment() {
+        struct Env(Mutex<Vec<Option<Duration>>>);
+        impl ProjectEnv for Env {
+            fn env_for(
+                &self,
+                _: &Path,
+                wait: Option<Duration>,
+                _: &ProcessAccess,
+            ) -> Option<Arc<EnvChanges>> {
+                self.0.lock().unwrap().push(wait);
+                None
+            }
+            fn status(&self, _: &Path) -> Option<ProjectEnvStatus> {
+                None
+            }
+            fn loading(&self, _: &Path) -> bool {
+                true
+            }
+        }
+        let env = Arc::new(Env(Mutex::new(Vec::new())));
+        let mut access = ProcessAccess::new(Arc::new(MemProcesses::new()));
+        access.set_project_envs(Some(env.clone()));
+        let command = ProcessCommand::new("git").dir("/somewhere/project");
+        let _ = access.spawn(&command);
+        let _ = access.spawn(&command.without_env_wait());
+        assert_eq!(*env.0.lock().unwrap(), [Some(PROJECT_ENV_WAIT), None]);
     }
 
     // spec: platform/processes#R4, platform/processes#R9, platform/processes#R14

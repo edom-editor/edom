@@ -3302,8 +3302,13 @@
 ;; (the one that shows it already, if any), the selected window staying selected, as Emacs's
 ;; display-buffer with its default action. ACTION is not supported yet. (pop-to-buffer
 ;; BUFFER): the same, and select it.
-(define (display-buffer buffer [action #f])
-  (api:run-command "display-buffer" (library-buffer 'display-buffer buffer) #f)
+;; With #:beside, a buffer, as the Agda mode shows its information: at the right of that
+;; buffer's window, in its workspace, whichever is on screen.
+(define (display-buffer buffer [action #f] #:beside [beside #f])
+  (if beside
+      (api:run-command "display-buffer" (library-buffer 'display-buffer buffer) #f
+                       (library-buffer 'display-buffer beside))
+      (api:run-command "display-buffer" (library-buffer 'display-buffer buffer) #f))
   #t)
 (define (pop-to-buffer buffer)
   (api:run-command "display-buffer" (library-buffer 'pop-to-buffer buffer) #t)

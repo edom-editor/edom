@@ -297,6 +297,10 @@ impl Editor {
         if let Some(code) = &code_from {
             command = command.runs_code_from(code);
         }
+        if let Some(p) = &starter {
+            // The choke point learns what trusted-code-packages says now.
+            self.package_runs_code_anywhere(p);
+        }
         let principal = match &starter {
             Some(p) => ProcessPrincipal::lisp(p.clone(), None),
             None => ProcessPrincipal::Owner { command: None },
@@ -686,7 +690,11 @@ fn run(ed: &mut Editor, inv: &Invocation, name: &str) -> Result<Value, WireError
                 Some(p) => format!("{}: {reason}", crate::unicode::shown_name(&p, 80)),
                 None => reason,
             };
-            let trusted = ed.trusted_or_ask(&dir, &reason);
+            // A package the owner lets run code anywhere is never asked about (R65).
+            let trusted = ed
+                .library_guarded()
+                .is_some_and(|p| ed.package_runs_code_anywhere(&p))
+                || ed.trusted_or_ask(&dir, &reason);
             // With WHAT, a refusal is the core's error for it, in the same step as the
             // question: nothing runs between them.
             match (trusted, arg(inv, 2)) {
@@ -699,6 +707,11 @@ fn run(ed: &mut Editor, inv: &Invocation, name: &str) -> Result<Value, WireError
         "display-buffer" => {
             let buffer = buffer_arg(ed, inv, 0)?;
             let select = truthy(inv.args.get(1));
+            if arg(inv, 2).is_some() {
+                let beside = buffer_arg(ed, inv, 2)?;
+                ed.display_buffer_beside(buffer, beside, select)?;
+                return Ok(Value::Bool(true));
+            }
             ed.display_buffer(buffer, &crate::window::DisplayAction::new().select(select))?;
             Ok(Value::Bool(true))
         }
@@ -739,7 +752,7 @@ pub(crate) fn install(ed: &mut Editor) {
         ("project-current", Effect::Pure, "The root of the project a directory is in, or nil."),
         ("executable-find", Effect::Pure, "The absolute file name of a program found on exec-path (the PATH a program started in DIRECTORY, or the buffer's directory, would get, then the places programs are installed), or nil. Runs nothing."),
         ("trusted-or-ask", Effect::Local, "Whether code from a directory may run; if not, ask the owner whether to trust it, saying why, and with WHAT fail with the error that says WHAT does not run there."),
-        ("display-buffer", Effect::Local, "Show a buffer in another window of the current workspace (the one that shows it, if any); with SELECT, select it."),
+        ("display-buffer", Effect::Local, "Show a buffer in another window of the current workspace (the one that shows it, if any); with SELECT, select it; with BESIDE, a buffer, at the right of that buffer's window in its workspace."),
         ("pdf-sync-forward", Effect::Local, "Put a PDF buffer's cursor where a source file's line made it (SyncTeX)."),
     ];
     for &(name, effect, doc) in docs {

@@ -367,7 +367,7 @@ pub use tree::{
     Authority, ElementData, Fragment, Node, NodeId, NodeIds, NodeKind, NodeSpec, Removed, Role,
     Tree, TreeChange, CANNOT_REMOVE, DOCUMENT, NOT_AN_ELEMENT, NOT_A_CONTAINER, UNKNOWN_NODE,
 };
-pub use trust::{canonical, Trust, NOT_TRUSTED};
+pub use trust::{canonical, Trust, NOT_TRUSTED, TRUSTED_CODE_PACKAGES};
 pub use txn::{Transaction, TxnId, TxnKind, UndoNodeId, UndoTree};
 pub use undo_viz::{
     NOT_UNDO_TREE, UNDO_TREE_BUFFER, UNDO_TREE_EMACS_LAYER, UNDO_TREE_LAYER, UNDO_TREE_NORMAL_LAYER,

@@ -1168,8 +1168,11 @@ Emacs: `compilation-start`, `next-error`, `compilation-mode`, `hack-local-variab
 - `buffer-file-name`, `buffer-modified-p`, `get-file-buffer`, `find-file-noselect`,
   `file-truename`, `project-current` and `project-root`, `executable-find` (a program on
   exec-path, the buffer's project environment's first; finding is not running it),
-  `trusted-or-ask DIR REASON [WHAT]`,
-  `display-buffer` and `pop-to-buffer`, `pdf-sync-forward`, `string-search`, `plist-get`;
+  `trusted-or-ask DIR REASON [WHAT]` (never asked of a package that your init names in
+  `trusted-code-packages`, whose programs may run a project's code anywhere:
+  `(setopt trusted-code-packages '("edom-lamd"))`),
+  `display-buffer` (with `#:beside BUFFER`, at the right of that buffer's window, in its
+  workspace) and `pop-to-buffer`, `pdf-sync-forward`, `string-search`, `plist-get`;
   `define-function` takes `&optional` and `&rest`. The hook `after-load-functions` runs
   with a package's name once `use-package` has loaded it.
 
