@@ -421,7 +421,8 @@ bench measured fewer chords than asked, or a second launch's request was not ans
 - **R61.** `scripts/make-app.sh` MUST produce `target/edom.app` holding, in
   `Contents/MacOS`, `edom-shell`, `edom-edit`, `edom-ctl` and `edom-ptyd`; in
   `Contents/Resources`, the compiled Lisp (`lisp/`, read-only), `tools-path` (the
-  directories of `racket`, `rg` if found and `helia` if found), `LICENSE`, `NOTICE`,
+  directories of `racket`, and of `rg`, `helia` and `jj` if found, the per-user nix
+  profile's `jj` first), `LICENSE`, `NOTICE`,
   `THIRD-PARTY-LICENSES` and `edom.icns`; and an `Info.plist` with bundle identifier
   `$EDOM_BUNDLE_ID` (default `dev.edom.app`), `LSEnvironment` `PATH` (and `EDOM_ROOT`,
   `EDOM_DEV_LISP=1` for `--dev-lisp`), the folder usage descriptions, URL types `http` and

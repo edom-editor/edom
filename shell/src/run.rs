@@ -1090,7 +1090,7 @@ fn json_escape(text: &str) -> String {
 }
 
 /// The file in an application bundle's `Contents/Resources` that names the directories of
-/// the tools edom runs by name (racket, rg, helia), one `PATH` string, written and sealed
+/// the tools edom runs by name (racket, rg, helia, jj), one `PATH` string, written and sealed
 /// by `scripts/make-app.sh`.
 const BUNDLE_TOOLS_PATH: &str = "tools-path";
 

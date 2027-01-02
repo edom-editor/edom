@@ -92,6 +92,15 @@ fi
 if helia="$(command -v helia)"; then
     tools="$tools:$(dirname "$helia")"
 fi
+# jj for the vc and majutsu packages, which start it by name: the owner's own, in the
+# per-user nix profile an application's PATH lacks, before the development shell's, which
+# may be another version than the one run in a terminal. (git is found in /usr/bin.)
+jj="/etc/profiles/per-user/$(id -un)/bin/jj"
+if [ -x "$jj" ] || jj="$(command -v jj)"; then
+    tools="$tools:$(dirname "$jj")"
+else
+    echo "jj is not on PATH: jj repositories will not work in the bundle" >&2
+fi
 
 if [ -d "$app" ]; then chmod -R u+w "$app"; fi
 rm -rf "$app"
