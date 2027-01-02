@@ -352,6 +352,7 @@ and answers its value. BUFFER is an id or a name, the current buffer when not gi
 | `(compilation-start PROGRAM ARGS [#:name N] [#:directory D] [#:code-from D] [#:timeout S] [#:cap C] [#:progress M] [#:show? B] [#:streams 'merged\|'output-then-error] [#:on-exit F])` | #t | `compilation-run`; §7 subscribe `compilation-handle-exit` |
 | `(compilation-kill NAME)` | whether a run of NAME ran | `compilation-kill` |
 | `(compilation-show NAME)` | the run's buffer | `compilation-show` |
+| `(compilation-output NAME)` | what the run printed, a string | `compilation-output` |
 | `(next-error-set-locations ((FILE LINE SEVERITY MESSAGE) ...))`, `(next-error-clear-locations)` | #t | `next-error-set-locations`, `-clear-locations` |
 | `(next-error-locations-p)` | #t or #f | `next-error-locations-p` |
 | `(next-error-next-location [BACKWARD])` | the index visited, or nil | `next-error-next-location` |
@@ -1128,10 +1129,11 @@ each other.
   was because it was not found. Only the run's own function hears its end: the core sends
   `compilation-handle-exit` to that one handler, which a guarded package may name only when
   it is its own function (as a timer's, SEC-0094); the function is then taken off.
-- **R134** `compilation-kill` and `compilation-show` MUST act on a run of NAME only when it
-  is the caller's (R132's rule); `compilation-kill` answers whether one ran, its program
+- **R134** `compilation-kill`, `compilation-show` and `compilation-output` MUST act on a run
+  of NAME only when it is the caller's (R132's rule); `compilation-kill` answers whether one ran, its program
   killed (its end heard as R133 says, `:cancelled` #t); `compilation-show` answers the
-  buffer, made if it is not there, with what the last run printed.
+  buffer, made if it is not there, with what the last run printed; `compilation-output`
+  answers that text (`""` for none) and makes no buffer.
 - **R135** `next-error-set-locations` MUST make LOCATIONS the location list of the code's
   package (a guarded package's own, whatever it names; the owner's code's by its file) and
   the list the core's `next-error`, `previous-error` and `first-error` go through next,

@@ -45,6 +45,7 @@ pub(crate) const LIBRARY_COMMANDS: &[&str] = &[
     "compilation-run",
     "compilation-kill",
     "compilation-show",
+    "compilation-output",
     "next-error-set-locations",
     "next-error-clear-locations",
     "next-error-locations-p",
@@ -536,6 +537,14 @@ fn run(ed: &mut Editor, inv: &Invocation, name: &str) -> Result<Value, WireError
             let buffer = ed.compilation_show(&name)?;
             Ok(int(usize::try_from(buffer).unwrap_or(usize::MAX)))
         }
+        "compilation-output" => {
+            let name = str_arg(inv, 0, "NAME")?;
+            if !ed.run_is_askers(name) {
+                return Err(denied(format!("{name} is another's run")));
+            }
+            let text = ed.compilation_output(name).unwrap_or_default();
+            Ok(Value::Str(text.to_owned()))
+        }
         "next-error-set-locations" => {
             let owner = ed.library_owner(inv, 0)?;
             let Some(Value::List(items)) = inv.args.get(1) else {
@@ -735,6 +744,7 @@ pub(crate) fn install(ed: &mut Editor) {
         ("compilation-run", Effect::External, "Run a program into a process buffer for the Lisp's compilation-start: NAME PROGRAM ARGS DIR CODE-FROM TIMEOUT CAP PROGRESS SHOW STREAMS HANDLER."),
         ("compilation-kill", Effect::Local, "Stop the run of a name the Lisp started (compilation-start)."),
         ("compilation-show", Effect::Local, "Make the process buffer of a run the Lisp started, with what it printed."),
+        ("compilation-output", Effect::Pure, "What a run the Lisp started has printed, without making its buffer."),
         ("next-error-set-locations", Effect::Local, "Set the location list of the Lisp's: OWNER and (FILE LINE SEVERITY MESSAGE) each; next-error goes through it."),
         ("next-error-clear-locations", Effect::Local, "Take away a location list of the Lisp's."),
         ("next-error-locations-p", Effect::Pure, "Whether a location list of the Lisp's is set."),

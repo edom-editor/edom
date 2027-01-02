@@ -443,7 +443,7 @@
  ;; Builds, location lists and a document's files (decision 0191): the core's process
  ;; buffers (S3), its next-error over a package's list (S4) and a buffer's file-local
  ;; variables, with Emacs's names; each holds a guarded package to its own.
- compilation-start compilation-kill compilation-show
+ compilation-start compilation-kill compilation-show compilation-output
  next-error-set-locations next-error-clear-locations next-error-locations-p
  next-error-next-location next-error-goto-location next-error-list-buffer
  file-local-variables-alist buffer-file-name buffer-modified-p get-file-buffer
@@ -3170,6 +3170,12 @@
 (define (compilation-show name)
   (check-string 'compilation-show "NAME" name)
   (api:run-command "compilation-show" name))
+
+;; (compilation-output NAME): what NAME's run has printed (a string), for code that reads it
+;; itself: no buffer is made.
+(define (compilation-output name)
+  (check-string 'compilation-output "NAME" name)
+  (api:run-command "compilation-output" name))
 
 ;; (next-error-set-locations LOCATIONS): make LOCATIONS the package's location list, the one
 ;; the core's next-error (M-g n) goes through next: each (FILE LINE SEVERITY MESSAGE), FILE

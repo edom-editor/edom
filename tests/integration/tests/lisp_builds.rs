@@ -31,6 +31,8 @@ const PACKAGE: &str = r#"#lang control
 (define-command (lb-kill name) #:effect local "Stop NAME's run." (compilation-kill name))
 (define-command (lb-show name) #:effect local "Show NAME's output."
   (display-buffer (compilation-show name)))
+(define-command (lb-output name) #:effect local "Say what NAME's run printed."
+  (message "output: %s" (string-trim (compilation-output name))))
 
 (define-command (lb-locations a b) #:effect local
   "Make A's line 2 and B's line 1 the package's errors, and list them."
@@ -195,6 +197,9 @@ fn compilation_start_runs_a_program_into_its_buffer_and_ends_in_a_function() {
     });
     assert_eq!(message(&s), "ended: code 0 cancelled nil");
     assert_eq!(processes.spawned()[0].args, ["a", "b"]);
+    // What it printed can be read as text, too.
+    assert_eq!(run(&mut s, "lb-output", vec![str("*fake*")]), None);
+    assert_eq!(message(&s), "output: hello from fake");
     assert_eq!(run(&mut s, "lb-show", vec![str("*fake*")]), None);
     let b = s.editor.find_buffer("*fake*").unwrap();
     assert!(s

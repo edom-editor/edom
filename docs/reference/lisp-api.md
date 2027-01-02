@@ -1159,7 +1159,8 @@ Emacs: `compilation-start`, `next-error`, `compilation-mode`, `hack-local-variab
 - `compilation-start PROGRAM ARGS` takes `#:name` (the buffer, `*compilation*`), `#:directory`,
   `#:code-from` (a directory you must trust), `#:timeout`, `#:cap`, `#:progress`, `#:show?`,
   `#:streams` and `#:on-exit`, called with `(:code N :timed-out B :cancelled B :failed MSG
-  :not-found B)`; `compilation-kill` stops it, `compilation-show` makes its buffer. A
+  :not-found B)`; `compilation-kill` stops it, `compilation-show` makes its buffer,
+  `compilation-output` is what it printed, with no buffer made. A
   package's program must be one it was granted.
 - `next-error-set-locations` makes a list `M-g n` goes through (only its errors when it has
   any); `next-error-next-location`, `next-error-goto-location`, `next-error-locations-p`.
