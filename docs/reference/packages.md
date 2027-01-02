@@ -333,6 +333,7 @@ revision, and the packages are at the commits the distribution's `Cargo.lock` pi
 | `edom-magit` | `~/edom-packages/edom-magit` | `magit` |
 | `edom-majutsu` | `~/edom-packages/edom-majutsu` | `majutsu` |
 | `edom-marginalia` | `~/edom-packages/edom-marginalia` | `marginalia` |
+| `edom-review` | `~/edom-packages/edom-review` | none: reviewing a change with an agent |
 | `edom-vc` | `~/edom-packages/edom-vc` | none: what the porcelains share |
 | `edom-wgrep` | `~/edom-packages/edom-wgrep` | `wgrep` |
 

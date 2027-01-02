@@ -109,7 +109,8 @@ The index is kept by area; each entry is one file.
   `edom-latex` (LaTeX as AUCTeX builds it, a control Lisp package), `edom-lsp` (the language-server client),
   `edom-vc` (what the version control porcelains share), `edom-magit` (the git porcelain),
   `edom-majutsu` (the jj porcelain), `edom-marginalia` (annotations beside prompts'
-  candidates) and `edom-wgrep` (editing an exported search).
+  candidates), `edom-review` (reviewing a change with an agent) and `edom-wgrep` (editing an
+  exported search).
 
 ### Input and commands
 

@@ -40,6 +40,7 @@ jobs:
           - edom-magit
           - edom-majutsu
           - edom-marginalia
+          - edom-review
           - edom-vc
           - edom-wgrep
           - dist
