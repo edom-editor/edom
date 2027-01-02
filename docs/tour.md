@@ -94,7 +94,7 @@ defined.
 A package fetched from git runs nothing until you trust it
 ([trust and powers](guide/07-trust.md)).
 
-Themes change the whole window as you go through them, web pages excepted:
+Themes change the window as you go through them:
 
 ![load-theme previewing seven themes](images/demo/themes.gif)
 

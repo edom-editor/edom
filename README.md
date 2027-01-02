@@ -74,9 +74,10 @@ servers, Agda, LaTeX, notes, themes, commands in Lisp.
   can. Your init file, and an Elisp library you approve, run with your rights.
   [SECURITY.md](SECURITY.md) and the [threat model](docs/threat-model.md) say what is
   defended and what is not.
-- It is fast, with exceptions. The goal is 99 keys in 100 drawn within 8 ms with Lisp
-  running. In the last full run (2026-11-26, a busy M1 Pro) 14 of 15 cases met it, and one
-  took 9.1 ms. [The measurements](docs/design/measurements.md) have the rest.
+- It sometimes misses its speed goal, which is 99 keys in 100 drawn within 8 ms, counted to
+  the end of the GPU's work, with Lisp running. In the last full run (2026-11-26, a busy M1
+  Pro) 14 of 15 cases met it, and one took 9.1 ms.
+  [The measurements](docs/design/measurements.md) have the rest.
 
 ## Install
 
