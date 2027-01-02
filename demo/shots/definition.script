@@ -1,4 +1,4 @@
-# Definitions through the language server: g d goes to one in another file, K shows its documentation, M-, goes back and M-? lists the references.
+# Definitions through the language server: g d goes to one in another file, M-, goes back and M-? lists the references.
 #! setup: limiter.sh
 #! needs: rust-analyzer
 #! init: (global-lsp-mode 1)
@@ -22,8 +22,6 @@ sleep 800
 pace 80 150
 key g d
 sleep 1800
-key K
-sleep 2500
 key M-,
 sleep 1200
 key M-?

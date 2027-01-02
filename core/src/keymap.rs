@@ -1,4 +1,4 @@
-//! Layered keymaps (README.md's invariant "One keymap").
+//! Layered keymaps (docs/architecture.md's invariant "One keymap").
 //!
 //! A layer is a named trie from key sequences to command names, with an explicit precedence.
 //! A layer is consulted when it is enabled everywhere or enabled in the buffer in question.

@@ -36,7 +36,7 @@ key o
 sleep 1500
 key RET
 sleep 1200
-key y
-sleep 3000
+key y RET
+sleep 4000
 film stop
 quit

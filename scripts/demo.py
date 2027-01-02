@@ -116,7 +116,12 @@ def new_directory(parent, owner=os.path.expanduser("~")):
 def stop_daemons(home):
     """Stop what a shot left running: programs whose arguments name a file below its demo
     home (the daemon helia starts), which would write into the home after it is removed."""
-    subprocess.run(["/usr/bin/pkill", "-f", re.escape(home) + "/"], check=False)
+    pattern = re.escape(home) + "/"
+    for signal in ("-TERM", "-KILL"):
+        # 1: none was found. helia's daemon does not stop for the first.
+        if subprocess.run(["/usr/bin/pkill", signal, "-f", pattern], check=False).returncode:
+            return
+        time.sleep(1)
 
 
 def hide_home(source, dest, home, owner=os.path.expanduser("~")):

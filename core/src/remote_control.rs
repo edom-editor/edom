@@ -9,7 +9,7 @@
 //!   system's generator and writes them, in hex, to `ctl.token` (0600) beside the socket
 //!   `ctl.sock`. Every request carries the token; it is compared in constant time, and a
 //!   request without the right one is refused, logged and its connection closed.
-//! - **The client is a principal** ([`REMOTE_CONTROL`]) under the grants (README.md's
+//! - **The client is a principal** ([`REMOTE_CONTROL`]) under the grants (docs/architecture.md's
 //!   invariant "One capability system"). It may run without asking a command of class
 //!   `pure`, a Lisp command of class `local` or `reversible`, and a native one of those
 //!   classes that only edits the buffer (SEC-0091); with reads on it may query. Any other

@@ -1,4 +1,4 @@
-//! Grants: what each principal may do (README.md's invariant "One capability system"; the
+//! Grants: what each principal may do (docs/architecture.md's invariant "One capability system"; the
 //! security plan's P-16, P-17 and the start of P-22, `docs/design/decisions/security.md` SEC-0069 to SEC-0073).
 //!
 //! - **Principals** ([`Principal`]). Each feature of the core is one, by name; each Lisp

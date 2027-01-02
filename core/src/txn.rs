@@ -1,4 +1,4 @@
-//! Transactions and the undo tree (README.md's invariant "One undo").
+//! Transactions and the undo tree (docs/architecture.md's invariant "One undo").
 //!
 //! The editor keeps one append-only log of [`Transaction`]s for all buffers. The [`UndoTree`]
 //! groups the edit transactions of that log into undo steps and remembers every branch of

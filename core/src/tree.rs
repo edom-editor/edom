@@ -1,4 +1,4 @@
-//! The node tree: all content the runtime owns (README.md's invariant "One tree").
+//! The node tree: all content the runtime owns (docs/architecture.md's invariant "One tree").
 //!
 //! Every node has an id, a parent, ordered children, a name, an authority level and a kind.
 //! There are three kinds: the root, element nodes (a local name and attributes, as in a DOM)

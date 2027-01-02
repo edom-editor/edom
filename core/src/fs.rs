@@ -3,7 +3,7 @@
 //! [`FileSystem`] is the set of primitives the editor needs. [`RealFs`] implements them with
 //! `std::fs`; [`MemFs`] keeps files in memory for tests. The editor never calls a
 //! `FileSystem` directly: every access goes through [`FileAccess`], which is where a
-//! capability check belongs (README.md's invariant "One capability system"). That check
+//! capability check belongs (docs/architecture.md's invariant "One capability system"). That check
 //! allows every access: a guarded principal's files are checked before it gets here, by
 //! the commands it may run (spec/security/principals.md R19) and by the runtime's guard.
 //! See docs/design/decisions/files.md.

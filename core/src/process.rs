@@ -310,7 +310,7 @@ pub struct PipedChild {
     pub handle: Arc<dyn ProcessHandle>,
 }
 
-/// Who asks to run a program: what the capability checks are told (README.md's invariant
+/// Who asks to run a program: what the capability checks are told (docs/architecture.md's invariant
 /// "One capability system", [`crate::grants`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Principal {

@@ -36,6 +36,7 @@ key M-x
 type lsp-rename
 key RET
 sleep 900
+key C-a C-k
 type admit
 sleep 500
 key RET
