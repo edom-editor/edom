@@ -2,6 +2,7 @@
 
 emacs is a wonderful program, and it is wildly customizable. However,
 I was continually frustrated that I could not get a modern web
+<!-- throwaway: testing edom-review -->
 browser running in emacs. Instead of fighting to hack one in, I
 decided to instead experiment with replacing it altogether. 
 This project is an experiment looking into how effective current LLMs
