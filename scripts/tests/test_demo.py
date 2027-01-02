@@ -6,6 +6,7 @@ Run with `python3 -m unittest discover -s scripts/tests` (`just test-scripts`).
 
 import importlib.util
 import os
+import subprocess
 import tempfile
 import unittest
 
@@ -73,6 +74,20 @@ class Demo(unittest.TestCase):
             # A path of another length would move what follows it.
             with self.assertRaises(SystemExit):
                 demo.hide_home(source, dest, "/tmp/demo", "/Users/owner")
+
+    def test_what_a_shot_left_running_is_stopped_and_nothing_else(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            homes = [os.path.join(tmp, name) for name in ("ours", "other")]
+            left = [subprocess.Popen(["/bin/sh", "-c", "sleep 30; :", home + "/daemon.sock"])
+                    for home in homes]
+            try:
+                demo.stop_daemons(homes[0])
+                self.assertNotEqual(left[0].wait(timeout=10), 0)
+                self.assertIsNone(left[1].poll())
+            finally:
+                for child in left:
+                    child.kill()
+                    child.wait()
 
     def test_a_bundle_has_its_programs_and_its_lisp(self):
         with tempfile.TemporaryDirectory() as tmp:

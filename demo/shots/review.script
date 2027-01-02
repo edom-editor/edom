@@ -10,6 +10,8 @@ key RET
 sleep 1000
 command review-start
 sleep 3000
+key ESC
+sleep 500
 film {frames} {fps}
 sleep 2500
 pace 90 150
@@ -17,8 +19,10 @@ key ] r
 sleep 2500
 key SPC v x
 sleep 800
+pace 40 80
 type The wall clock can go backwards. Use `Instant`.
 sleep 800
+pace 90 150
 key C-c C-c
 sleep 1800
 key SPC v s
@@ -29,8 +33,6 @@ sleep 1000
 key C-w k
 sleep 300
 key C-w o
-sleep 1500
-key ] r
-sleep 4500
+sleep 5500
 film stop
 quit

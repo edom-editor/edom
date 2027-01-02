@@ -1,4 +1,5 @@
 # Agda: Unicode typed with the input method, the goals of the file, a case split on m, and the holes filled.
+#! needs: agda
 size {width} {height}
 sleep 4000
 command find-file {home}/agda-demo/Demo.agda
@@ -7,6 +8,8 @@ command trust-directory
 sleep 800
 key RET
 sleep 800
+key ESC
+sleep 300
 film {frames} {fps}
 sleep 800
 pace 80 150

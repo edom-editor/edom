@@ -1,4 +1,4 @@
-# LaTeX and PDFs, with edom-latex: a build in the background, its error visited and fixed, and the PDF beside the source.
+# LaTeX, with edom-latex: a build in the background, its error visited and mended, and a second build.
 #! needs: latexmk
 #! flags: --package-dir {home}/.edom-store
 #! clone: https://github.com/edom-editor/edom-latex edom-latex
@@ -24,21 +24,19 @@ print message
 key C-g
 sleep 4000
 print message
+key ESC
+sleep 300
 film {frames} {fps}
 sleep 800
 pace 90 160
 key C-c C-c
-sleep 5000
+sleep 3500
 key C-c `
 sleep 1800
-type f\l
-sleep 400
-type ciwtextbf
+type f\C$n^2$.
 key ESC
 sleep 600
 key C-c C-c
-sleep 5000
-key C-c C-v
-sleep 4000
+sleep 4500
 film stop
 quit

@@ -245,12 +245,12 @@ measure-startup: build-lisp
     cargo test --release -p edom-shell --test all -- --ignored --nocapture --test-threads=1 startup::
 
 # Film the demo (decision 0204, spec/shell/film.md): the distribution's app runs each
-# script of demo/shots/ with its window invisible and films itself, and the shots are joined
-# into target/demo/demo.mp4 and demo.gif. Nothing of yours is shown: each shot has a
-# temporary HOME with a copy of your keys.rkt, ui.rkt and commands.rkt
-# (`--config DIR`, default ~/.edom) and a clone of edom's public history.
-# ffmpeg from PATH or `nix run nixpkgs#ffmpeg`. Arguments go to scripts/demo.py
-# (`just demo --shots 2,5 --keep-frames`).
+# script of demo/shots/ with its window invisible and films itself: target/demo/NAME.mp4 and
+# NAME.gif. Nothing of yours is shown: each shot has a temporary HOME with the demo's own
+# configuration (`--config DIR` adds the keys, looks and commands of another) and a clone of
+# edom's public history. ffmpeg from PATH or `nix run nixpkgs#ffmpeg`. Arguments go to
+# scripts/demo.py (`just demo --shots git,help --keep-frames`), whose `--app` films an app
+# that is built already (docs/images/README.md).
 demo *args: build-lisp
     #!/usr/bin/env bash
     set -euo pipefail

@@ -1,14 +1,19 @@
 # Notes with helianthus: an entry found by its title, a link followed, the page rendered, and the entries that link to it.
+#! needs: helia
 size {width} {height}
 sleep 4000
 command find-file {home}/notes/entries/home.hel
 sleep 2000
-command trust-directory
-sleep 800
+key C-c C-f
+wait 10000 prompt trusted
+sleep 1200
+type yes
 key RET
-sleep 5000
-print message
-print prompt
+sleep 15000
+key C-g
+sleep 500
+key ESC
+sleep 300
 film {frames} {fps}
 sleep 800
 pace 80 150

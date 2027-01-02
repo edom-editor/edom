@@ -57,6 +57,6 @@ The records were written as the work was done, and keep the words used at the ti
 - **Workstreams A to F** are the parallel lines of work of the first two days (core, shell,
   elisp-lite, control Lisp, Lisp host, bench), each with its own file here. **The lead** is
   the session that coordinated them. edom is written largely with AI coding agents under the
-  author's direction; the README's "How it is built" says more.
+  author's direction.
 - A record that names a commit predates the repository's public history; the dates are what
   to go by.

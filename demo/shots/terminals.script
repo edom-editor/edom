@@ -1,8 +1,8 @@
-# Terminals: a command's output searched and yanked as text in normal state, and a second terminal beside it.
+# Terminals: a file's name found in the output of a command, yanked as text, and pasted in a second terminal beside it.
 #! setup: git.sh
 size {width} {height}
 sleep 4000
-command find-file {home}/limiter/src/lib.rs
+command find-file {home}/limiter/Cargo.toml
 sleep 1000
 key SPC t t
 sleep 2500
@@ -10,28 +10,31 @@ film {frames} {fps}
 sleep 800
 pace 80 150
 pace 50 100
-type git log --stat -3
+type grep -rn allow src tests
 key RET
 sleep 1500
+pace 120 200
 key ESC
 sleep 500
-pace 120 200
-type ?limit
+type ?tests
 key RET
-sleep 800
-key V k
-sleep 700
+sleep 900
+key v t :
+sleep 900
 key y
-sleep 800
+sleep 700
 key i
 sleep 300
 key C-c C-v
 sleep 800
 key C-c C-t
 sleep 1500
-pace 50 100
-type cat src/lib.rs
+type cat
+key SPC
+sleep 300
+key s-v
+sleep 1200
 key RET
-sleep 2500
+sleep 3000
 film stop
 quit

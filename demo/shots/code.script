@@ -1,4 +1,4 @@
-# Code with a language server: completion as it is typed, and an error underlined.
+# Code with a language server: a completion taken from the server's list, and a name changed in every file that uses it.
 #! setup: limiter.sh
 #! needs: rust-analyzer
 #! init: (global-lsp-mode 1)
@@ -12,19 +12,35 @@ key RET
 sleep 1500
 key ESC
 sleep 300
-sleep 20000
+command find-file {home}/limiter/tests/limit.rs
+sleep 22000
+key 7 G o
+key SPC SPC SPC SPC
+type assert!(limiter.());
+key ESC
+type F(
+sleep 800
 film {frames} {fps}
 sleep 800
-pace 80 150
-pace 110 200
-key G o
-type impl Default for Limiter {
+pace 110 190
+key i
+key C-M-i
+sleep 2200
 key RET
-type fn default() -> Self { Limiter::n
-sleep 1800
-key TAB
 sleep 800
 key ESC
-sleep 4000
+sleep 300
+key b
+sleep 300
+key M-x
+type lsp-rename
+key RET
+sleep 900
+type admit
+sleep 500
+key RET
+sleep 1800
+key g d
+sleep 3000
 film stop
 quit

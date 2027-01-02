@@ -1,5 +1,6 @@
 # jj, as majutsu does it: the log's graph, a change's diff, and a rebase whose destination is picked in the log.
 #! setup: limiter-jj.sh
+#! needs: jj
 size {width} {height}
 sleep 4000
 command find-file {home}/limiter/src/lib.rs
@@ -12,7 +13,7 @@ key ESC
 sleep 300
 command majutsu-log
 sleep 3000
-key ESC
+key j k
 sleep 300
 film {frames} {fps}
 sleep 1200

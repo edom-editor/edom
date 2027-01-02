@@ -7270,6 +7270,15 @@ ADR-style log. One entry per non-obvious choice: context, decision, alternatives
     (`--page`): a fixture page shows less of what browsing in edom is, and a public page
     is no one's data. The cost is that the shot depends on the network and the page's
     current text.
+  - **Revised 2027-01-02.** `--app` films a bundle that is built already. Its programs are
+    copied out and signed again, and the builder's home in their source paths is replaced by
+    a demo home of the same length. Nothing of the owner's configuration is copied unless
+    `--config` names one: the clips show edom's default keys. Shots are `TOPIC.script`, work
+    in invented projects that `demo/setup/` makes, and may not list a directory, because
+    dired shows the owner's login name. Spelling cannot be filmed, because a scripted run has
+    no spell checker, nor can images and PDFs, whose picture comes out white. A GIF is at
+    most 1.5 MB, without dithering. The page is the documentation of Rust's standard library
+    (MIT or Apache-2.0), since Wikipedia's text is under a share-alike licence.
 - **Alternatives:** screen recording (`screencapture -v`, AVFoundation): visible window,
   a permission, the owner's screen; an engine-level front end like
   `engine/examples/headless_frames.rs` with Lisp added: a second front end to keep in step

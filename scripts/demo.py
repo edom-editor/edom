@@ -23,6 +23,7 @@ import argparse
 import math
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -110,6 +111,12 @@ def new_directory(parent, owner=os.path.expanduser("~")):
             # Another demo's: some other name of that length.
             name = "".join(random.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(size))
     raise SystemExit(f"demo: no new directory could be made in {parent}")
+
+
+def stop_daemons(home):
+    """Stop what a shot left running: programs whose arguments name a file below its demo
+    home (the daemon helia starts), which would write into the home after it is removed."""
+    subprocess.run(["/usr/bin/pkill", "-f", re.escape(home) + "/"], check=False)
 
 
 def hide_home(source, dest, home, owner=os.path.expanduser("~")):
@@ -623,6 +630,7 @@ def main(argv=None):
                 args.binary = copy_programs(programs, os.path.join(work, "app"), home)
             name, manifest, keys = run_shot(path, args, home, project, work)
         finally:
+            stop_daemons(home)
             shutil.rmtree(home, ignore_errors=True)
         for entry in make_videos(ffmpeg, name, manifest, keys, args, out, work):
             what = description(path)

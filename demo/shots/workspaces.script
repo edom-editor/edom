@@ -1,5 +1,5 @@
-# Workspaces: a new one with magit and a terminal beside it, then away and back with everything as it was.
-#! setup: limiter.sh
+# Workspaces: magit and a terminal opened in the second, then the first and back, with everything as it was.
+#! setup: git.sh
 size {width} {height}
 sleep 4000
 command find-file {home}/limiter/src/lib.rs
@@ -10,17 +10,23 @@ key RET
 sleep 1500
 key ESC
 sleep 300
+key SPC TAB n
+sleep 1000
+command find-file {home}/limiter/tests/limit.rs
+sleep 1000
+key SPC TAB 1
+sleep 1000
 film {frames} {fps}
 sleep 800
 pace 80 150
 pace 90 160
-key SPC TAB n
-sleep 1000
+key SPC TAB 2
+sleep 1500
 key SPC g g
 sleep 2000
 key SPC t v
 sleep 1300
-type git status --short
+type git log --oneline
 key RET
 sleep 1500
 key ESC

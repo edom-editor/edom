@@ -30,7 +30,6 @@ key c
 sleep 1500
 key c
 sleep 1800
-key i
 type Ask politely
 key ESC
 sleep 500
