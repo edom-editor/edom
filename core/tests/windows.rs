@@ -713,6 +713,37 @@ fn windows_are_resized_in_lines_and_columns() {
     check(&ed);
 }
 
+/// A buffer shown beside another opens wide, however little it says yet.
+// spec: lisp/control-library#R143
+#[test]
+fn a_buffer_shown_beside_another_opens_wide_whatever_it_says() {
+    const AREA: usize = 200;
+    let mut ed = evil();
+    let base = ed.selected_window();
+    let file = ed.window_buffer(base).unwrap();
+    ed.set_window_size(base, 40, AREA).unwrap();
+    let columns = |ed: &Editor, buffer| {
+        let windows = ed.buffer_windows(buffer);
+        assert_eq!(windows.len(), 1);
+        (ed.window_rect(windows[0]).unwrap().width * AREA as f64).round() as usize
+    };
+    // As wide as it may get, with a line of a few characters.
+    let info = buffer_with(&mut ed, "info", "Loading\n");
+    ed.display_buffer_beside(info, file, false).unwrap();
+    assert_eq!(columns(&ed, info), 80);
+    ed.display_buffer_beside(info, file, false).unwrap();
+    assert_eq!(columns(&ed, info), 80);
+    // Beside a window that has half the area, half of that.
+    let shown = ed.buffer_windows(info)[0];
+    ed.delete_window(shown).unwrap();
+    let other = ed.split_window(base, Direction::Right, None).unwrap();
+    let scratch = buffer_with(&mut ed, "other", "");
+    ed.set_window_buffer(other, scratch).unwrap();
+    ed.display_buffer_beside(info, file, false).unwrap();
+    assert_eq!((columns(&ed, info), columns(&ed, file)), (50, 50));
+    assert_eq!(columns(&ed, scratch), 100);
+}
+
 /// `fit-window-to-buffer`: as wide as the widest line and a column, or as high as the
 /// lines, between the bounds; along the axis of the window's split only.
 // spec: core/windows#R86

@@ -1185,8 +1185,10 @@ each other.
   the same and select it (spec/packages/model.md R37). With `#:beside OTHER`, a buffer,
   `display-buffer` MUST use OTHER's workspace, whichever is on screen: BUFFER moves there,
   the windows that showed it elsewhere closing, and is shown in the window there that shows
-  it, else at the right of OTHER's, fitted to its text, at most 80 columns or half the area;
-  where no window shows OTHER it is shown in none. `pdf-sync-forward` runs a PDF
+  it, else at the right of OTHER's, fitted to its text: at most 80 columns or half the area,
+  and at least 80 columns or half of what the two windows have, so that one that says little
+  yet does not open narrow. A window resized by hand keeps its size (spec/packages/model.md
+  R38); where no window shows OTHER it is shown in none. `pdf-sync-forward` runs a PDF
   buffer's forward search for LINE of FILE (spec/web/pdf.md R126).
 - **R144** `string-search` MUST answer where NEEDLE first is in HAYSTACK at or after START
   (0), case never folded and the match data untouched, or nil; START past the end is "args
@@ -1455,6 +1457,7 @@ Of the fourth pass's (2026-11-22): R131 untested.
 | R135, R136, R137, R138 | IT/lisp_builds.rs::a_packages_locations_are_next_errors_and_its_list_visits_them |
 | R139, R141, R142 | IT/lisp_builds.rs::a_buffer_says_its_locals_its_file_and_its_project |
 | R143, R146 | IT/lisp_builds.rs::compilation_start_runs_a_program_into_its_buffer_and_ends_in_a_function (`display-buffer`), IT/lisp_builds.rs::a_packages_locations_are_next_errors_and_its_list_visits_them (`pop-to-buffer`): each as a guarded package; `pdf-sync-forward` is checked by edom-latex's tests (its spec R40) |
+| R143 (`#:beside`) | IT/lisp_builds.rs::a_buffer_is_shown_beside_another_in_that_ones_workspace, `core/tests/windows.rs::a_buffer_shown_beside_another_opens_wide_whatever_it_says` |
 | R147 | IT/lisp_builds.rs::executable_find_answers_a_program_on_the_project_path_and_runs_nothing |
 | R148 | IT/lisp_builds.rs::a_package_gives_its_own_prompt_candidates_as_its_input_changes (another's prompt and a secret included; the bound of 1,000 untested) |
 | R144, R145 | CT "string-search finds a string without folding case; plist-get reads a property list", CT "define-function takes Emacs's &optional, nil when not given, and &rest" |

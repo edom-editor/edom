@@ -141,8 +141,10 @@ impl Editor {
 
     /// Show `buffer` with what it says of `beside`, as the Agda mode shows its information:
     /// in `beside`'s workspace, whichever is on screen (`buffer` moves there), in the
-    /// window there that shows it, else at the right of `beside`'s, fitted to its text and
-    /// at most 80 columns or half the area. Where no window shows `beside`, in none.
+    /// window there that shows it, else at the right of `beside`'s, fitted to its text: at
+    /// most 80 columns or half the area, and no narrower than it opens, 80 columns or half
+    /// of what the two have, however little it says yet. Where no window shows `beside`, in
+    /// none.
     pub fn display_buffer_beside(
         &mut self,
         buffer: BufferId,
@@ -170,10 +172,16 @@ impl Editor {
             .cells(COLUMNS)
             .select(select);
         let window = self.display_buffer(buffer, &action)?;
+        let width = |w| {
+            self.window_rect(w)
+                .map_or(0.0, |rect| rect.extent(Axis::Columns))
+        };
+        let half = (width(base) + width(window)) / 2.0;
         self.fit_window_unless_resized(window, |axis, (lines, columns), share| match axis {
             Axis::Columns => {
                 let area = (columns as f64 / share).round();
-                (20, (COLUMNS as f64).min(area / 2.0).floor() as usize)
+                let most = (COLUMNS as f64).min(area / 2.0).floor() as usize;
+                (most.min((area * half).floor() as usize), most)
             }
             Axis::Rows => {
                 let area = (lines as f64 / share).round();
