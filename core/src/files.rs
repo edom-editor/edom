@@ -1907,14 +1907,34 @@ fn string_arg(inv: &Invocation) -> Result<Option<&str>, WireError> {
     }
 }
 
-/// Ask before `verb` (quit, restart) what it would lose, and then `then`: unsaved changes
-/// to files, and the text of buffers without a file too large for the session, which come
-/// back empty (FILES-0017).
-fn confirm_quit(
-    ed: &mut Editor,
-    verb: &'static str,
-    then: fn(&mut Editor),
-) -> Result<(), WireError> {
+/// Quit because the last window or frame was closed: that is easily done by mistake, so it
+/// asks even when nothing would be lost. When something would, the question is
+/// `save-buffers-kill-terminal`'s, and there is only that one.
+pub(crate) fn quit_from_the_last(ed: &mut Editor) -> Result<(), WireError> {
+    fn quit(ed: &mut Editor) -> Result<(), WireError> {
+        match ed.run_command_with_args("save-buffers-kill-terminal", None, Vec::new()) {
+            crate::editor::KeyOutcome::Failed { error, .. } => Err(error),
+            _ => Ok(()),
+        }
+    }
+    if !quit_losses(ed).is_empty() {
+        return quit(ed);
+    }
+    let prompt = Prompt::call("Quit edom? (y or n) ", |ed, typed| {
+        if typed.trim() == "y" {
+            quit(ed)?;
+        }
+        Ok(AfterPrompt::Done)
+    })
+    .candidates(vec![Candidate::new("n"), Candidate::new("y")])
+    .require_match(true)
+    .layer(crate::lisp_read::Y_OR_N_P_MAP);
+    ed.prompt(prompt)
+}
+
+/// What a quit would lose: unsaved changes to files, and the text of buffers without a file
+/// too large for the session, which come back empty (FILES-0017).
+fn quit_losses(ed: &mut Editor) -> Vec<String> {
     // Saves being written count once they are (FILES-0020); one that does not finish is
     // said, and the question still asked (R86): its auto-save data stays.
     let stuck = match ed.saves_wait_for() {
@@ -1953,6 +1973,16 @@ fn confirm_quit(
             ),
         });
     }
+    losses
+}
+
+/// Ask before `verb` (quit, restart) what it would lose ([`quit_losses`]), and then `then`.
+fn confirm_quit(
+    ed: &mut Editor,
+    verb: &'static str,
+    then: fn(&mut Editor),
+) -> Result<(), WireError> {
+    let losses = quit_losses(ed);
     if losses.is_empty() {
         then(ed);
         return Ok(());

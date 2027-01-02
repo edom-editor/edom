@@ -604,17 +604,14 @@ pub(crate) fn install(ed: &mut Editor) {
             "delete-frame",
             External,
             "Close the focused frame. Its workspace stays in the list, shown by no frame, and \
-             the frame that had the keyboard before gets it. Closing the only frame quits, as \
-             save-buffers-kill-terminal does.",
+             the frame that had the keyboard before gets it. Closing the only frame quits, \
+             after asking, even if nothing would be lost.",
             here!(),
         )
         .keys(&[(GLOBAL_LAYER, "C-x 5 0")])
         .run(|ed, _| {
             if ed.frames().len() == 1 {
-                return match ed.run_command_with_args("save-buffers-kill-terminal", None, vec![]) {
-                    crate::editor::KeyOutcome::Failed { error, .. } => Err(error),
-                    _ => Ok(()),
-                };
+                return crate::files::quit_from_the_last(ed);
             }
             ed.delete_frame(ed.focused_frame())
         }),

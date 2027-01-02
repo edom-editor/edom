@@ -277,8 +277,10 @@ selected window's buffer and point (R7). Lisp reaches windows only by running th
   when `w` was first) and fail with `The only window here cannot be deleted` for
   a workspace's only window. If `w` was selected, the most recently selected remaining window
   MUST be selected. `evil-window-delete` additionally balances the split `w` was in.
-  `evil-quit` (`:q`) MUST delete the window, or with one window run
-  `save-buffers-kill-terminal` (with `!`, quit without asking).
+  `evil-quit` (`:q`) MUST delete the window, or with one window quit (with `!`, without
+  asking): it MUST ask first even if nothing would be lost, `Quit edom? (y or n) `, and a yes
+  runs `save-buffers-kill-terminal`; if something would be lost that command's own question
+  (`spec/core/files.md#R28`) is the only one.
 - **R25.** `delete_other_windows(w)` MUST leave `w` as the only window, selected.
 - **R26.** Rotating MUST move each window to the next (`-downwards`) or previous place in
   cyclic order, places keeping their sizes and the selected window staying selected.
@@ -427,7 +429,7 @@ selected window's buffer and point (R7). Lisp reaches windows only by running th
 - **R53.** `delete_frame(f)` MUST remove the frame, keep its workspace in the row shown by no
   frame, and, if `f` was focused, abort an open prompt and focus the most recently focused
   remaining frame. The only frame MUST NOT be deleted (`Cannot close the only frame`);
-  `delete-frame` then runs `save-buffers-kill-terminal`.
+  `delete-frame` then quits, asking first as `evil-quit` does from the last window (R24).
 - **R54.** Moving out of a frame in direction d MUST choose, among frames whose place is known
   and whose near edge lies beyond the middle of this frame that way (strictly), the one that
   minimises (not level with the cursor, gap, distance off level), where level means the

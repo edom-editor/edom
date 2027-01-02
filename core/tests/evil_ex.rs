@@ -263,8 +263,10 @@ fn quit_closes_the_window_and_from_the_last_asks_about_unsaved_changes() {
     ex(&mut ed, "q");
     assert_eq!(ed.window_count(), 1);
     assert!(!ed.take_requests().quit);
-    // The last window with nothing unsaved: edom quits.
+    // The last window with nothing unsaved: it asks all the same.
     ex(&mut ed, "q");
+    assert!(!ed.take_requests().quit);
+    feed(&mut ed, "y");
     assert!(ed.take_requests().quit);
     // With unsaved changes it asks first.
     feed(&mut ed, "x");
@@ -290,11 +292,13 @@ fn wq_and_x_write_then_quit() {
     feed(&mut ed, "x");
     ex(&mut ed, "wq");
     assert_eq!(file(&fs, "/home/me/proj/notes.txt"), "lpha\nbeta\ngamma\n");
+    feed(&mut ed, "y");
     assert!(ed.take_requests().quit);
     // `:x` writes only a modified buffer: the file changed on disk stays as it is.
     fs.add_file("/home/me/proj/notes.txt", "changed elsewhere\n");
     ex(&mut ed, "x");
     assert_eq!(file(&fs, "/home/me/proj/notes.txt"), "changed elsewhere\n");
+    feed(&mut ed, "y");
     assert!(ed.take_requests().quit);
     // Now modified, over a file changed on disk: the save asks first (FILES-0016), and
     // quits only once it has written.

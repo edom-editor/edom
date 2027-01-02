@@ -588,7 +588,19 @@ fn evil_quit_deletes_the_window_and_quits_from_the_last() {
     assert_eq!(keys(&mut ed, "C-w q"), ran("evil-quit"));
     assert_eq!(ed.window_count(), 1);
     assert!(!ed.take_requests().quit);
+    // From the last it asks, though nothing would be lost: one key answers.
+    for no in ["n", "C-g"] {
+        keys(&mut ed, "C-w q");
+        assert_eq!(ed.minibuffer().unwrap().prompt(), "Quit edom? (y or n) ");
+        keys(&mut ed, no);
+        assert!(
+            ed.minibuffer().is_none() && !ed.take_requests().quit,
+            "{no}"
+        );
+    }
     keys(&mut ed, "C-w q");
+    assert!(!ed.take_requests().quit);
+    keys(&mut ed, "y");
     assert!(ed.take_requests().quit);
     assert_eq!(ed.command("evil-quit").unwrap().effect, Effect::External);
 }

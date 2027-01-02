@@ -386,6 +386,8 @@ fn closing_the_last_frame_quits() {
     let mut ed = editor();
     assert!(ed.delete_frame(1).is_err());
     ok(run(&mut ed, "delete-frame"));
+    assert!(!ed.take_requests().quit, "it asks first");
+    ed.handle_key(edom_core::KeyChord::char('y'));
     assert!(ed.take_requests().quit);
 }
 

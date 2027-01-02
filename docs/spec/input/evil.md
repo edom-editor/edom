@@ -424,7 +424,7 @@ say which registers there are and what naming one changes.
   | `:wq` | `evil-save-and-close` | Write, then as `:q`. |
   | `:x[it]`, `:exi[t]` | `evil-save-modified-and-close` | Write if modified, then as `:q`. |
   | `:wa[ll]` | `evil-write-all` | Write every modified buffer. |
-  | `:q[uit]`, `:q!` | `evil-quit` | Close the window; from the last, quit, asking about unsaved changes. |
+  | `:q[uit]`, `:q!` | `evil-quit` | Close the window; from the last, quit, always asking first. |
   | `:qa[ll]`, `:quita[ll]`, `:qa!` | `evil-quit-all` | Quit edom, asking about unsaved changes unless `!`. |
   | `:wqa[ll]`, `:xa[ll]` | `evil-save-and-quit` | Write every modified buffer, then quit. |
   | `:e[dit] [file]`, `:e!` | `evil-edit` | Visit a file; without one revert, refused with unsaved changes unless `!` (one undo step). |

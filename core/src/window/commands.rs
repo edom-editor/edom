@@ -683,8 +683,7 @@ fn install_evil(ed: &mut Editor) {
             "evil-quit",
             External,
             "Remove the selected window (:q). If it is the workspace's only window, quit \
-             instead, through save-buffers-kill-terminal, which asks about unsaved changes; \
-             from :q! without asking.",
+             instead, after asking, even if nothing would be lost; from :q! without asking.",
             here!(),
         )
         .run(|ed, inv| {
@@ -697,7 +696,7 @@ fn install_evil(ed: &mut Editor) {
                 ed.request_quit();
                 return Ok(());
             }
-            run_nested(ed, "save-buffers-kill-terminal", Vec::new())
+            crate::files::quit_from_the_last(ed)
         }),
     );
     for direction in DIRECTIONS {
