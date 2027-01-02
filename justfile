@@ -150,6 +150,8 @@ app: build-lisp
         echo "app: no distribution at {{dist}}: the core alone, with remote-control" >&2
         cargo build --release -p edom-shell
     fi
+    # The clients make-app.sh puts beside it: a build of the distribution has only its `edom`.
+    cargo build --release -p edom-shell --bin edom-edit --bin edom-ctl
     cargo build --release -p edom-terminal --bin edom-ptyd --bin edom-askpass
     scripts/make-app.sh
 
@@ -176,6 +178,8 @@ app-dist: build-lisp
     else
         cargo build --release -p edom-shell
     fi
+    # The clients make-app.sh puts beside it: a build of the distribution has only its `edom`.
+    cargo build --release -p edom-shell --bin edom-edit --bin edom-ctl
     cargo build --release -p edom-terminal --bin edom-ptyd --bin edom-askpass
     scripts/make-app.sh
     app="$CARGO_TARGET_DIR/edom.app"
