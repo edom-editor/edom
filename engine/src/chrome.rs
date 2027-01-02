@@ -145,6 +145,9 @@ pub(crate) struct Chrome {
     serial: Option<u64>,
     /// First candidate row's index into the matches.
     candidate_top: usize,
+    /// How wide the open prompt's box is, in cells: it grows with its candidates and does
+    /// not shrink while the prompt is open.
+    prompt_cells: usize,
     /// The time the frame is for, as the view's clock says; the system's when it has none.
     pub clock: Option<std::time::Instant>,
     /// Where the top-left window's text is to start from the top, in pixels, when that is
@@ -155,12 +158,53 @@ pub(crate) struct Chrome {
 /// The window's buttons, over the frame's top-left corner, in points.
 const BUTTONS_WIDTH: f32 = 78.0;
 
-/// How wide the box of a prompt is, in cells, where there is room.
+/// How wide the box of a prompt is at least, in cells, where there is room.
 const PROMPT_CELLS: usize = 100;
 
 /// How many cells `text` takes, about: enough to size a box.
 fn cells_of(text: &str) -> usize {
-    text.chars().count()
+    text.chars().map(cells_of_char).sum()
+}
+
+/// Two cells for the East Asian wide characters and emoji, one for any other.
+fn cells_of_char(c: char) -> usize {
+    match c {
+        '\u{1100}'..='\u{115f}'
+        | '\u{2e80}'..='\u{a4cf}'
+        | '\u{ac00}'..='\u{d7a3}'
+        | '\u{f900}'..='\u{faff}'
+        | '\u{fe30}'..='\u{fe6f}'
+        | '\u{ff00}'..='\u{ff60}'
+        | '\u{ffe0}'..='\u{ffe6}'
+        | '\u{1f300}'..='\u{1faff}'
+        | '\u{20000}'..='\u{3fffd}' => 2,
+        _ => 1,
+    }
+}
+
+/// Cut `text` to `cells` cells, the last one "…", if it takes more.
+fn cut_to(text: &mut String, cells: usize) {
+    if cells_of(text) <= cells {
+        return;
+    }
+    let mut taken = 0;
+    let end = text.char_indices().find_map(|(at, c)| {
+        taken += cells_of_char(c);
+        (taken + 1 > cells).then_some(at)
+    });
+    text.truncate(end.unwrap_or(0));
+    text.push('…');
+}
+
+/// How many cells the candidates and their annotations get of `room`, the widest of each
+/// being `text` and `note` cells. Where both do not fit, the annotations keep two fifths, or
+/// what they need if that is less, so that neither column is pushed out of view.
+fn share_cells(text: usize, note: usize, room: usize) -> (usize, usize) {
+    if note == 0 || text + note <= room {
+        return (text, note);
+    }
+    let note = note.min((room * 2 / 5).max(room.saturating_sub(text)));
+    (room - note, note)
 }
 
 /// The style of a box `wanted` wide and `tall`, at `placement` in a frame `width` wide whose
@@ -304,6 +348,7 @@ impl Chrome {
             hovered: None,
             serial: None,
             candidate_top: 0,
+            prompt_cells: PROMPT_CELLS,
             clock: None,
             corner: 0.0,
         }
@@ -351,6 +396,13 @@ impl Chrome {
                 (text, selected)
             })
             .collect()
+    }
+
+    /// The annotations of the rows shown.
+    #[cfg(test)]
+    pub fn annotation_texts(&self) -> Vec<String> {
+        let text = |row: &Row| self.tree.text_content(row.annotation.element);
+        self.rows.iter().map(text).collect()
     }
 
     /// The marks of the row of workspaces, if it is shown, and which is the current one.
@@ -557,7 +609,17 @@ impl Chrome {
             _ => marks_width + 2,
         };
         match (prompt, list) {
-            (Some(prompt), _) => self.sync_candidates(editor, prompt, rows, m.line_h, &mut frame),
+            (Some(prompt), _) => {
+                // The widest the list may be, less its paddings and the box's edges.
+                let widest = match prompt_at {
+                    Placement::Bottom | Placement::Above => width,
+                    Placement::Center | Placement::Top => width * 0.9,
+                    Placement::Side => width / 2.0,
+                };
+                let edges = ((2.0 * pad + 2.0 * gap) / m.cell_w).ceil() as usize + 2;
+                let room = ((widest / m.cell_w).floor() as usize).saturating_sub(edges);
+                self.sync_candidates(editor, prompt, rows, m.line_h, (room, edges), &mut frame);
+            }
             (None, Some(Transient::List(list))) => {
                 self.serial = None;
                 let room = most.min(below.saturating_sub(1));
@@ -594,7 +656,7 @@ impl Chrome {
                 },
                 (width, strip_height + pad, mode_top),
                 match prompt.is_some() {
-                    true => PROMPT_CELLS as f32 * m.cell_w,
+                    true => self.prompt_cells as f32 * m.cell_w,
                     false => list_width as f32 * m.cell_w,
                 },
                 rows + input + edges,
@@ -799,11 +861,13 @@ impl Chrome {
         prompt: &Minibuffer,
         rows: usize,
         line_h: f32,
+        (room, edges): (usize, usize),
         frame: &mut ChromeFrame,
     ) {
         if self.serial != Some(prompt.serial()) {
             self.serial = Some(prompt.serial());
             self.candidate_top = 0;
+            self.prompt_cells = PROMPT_CELLS;
         }
         let total = prompt.matches().len();
         let old_top = self.candidate_top;
@@ -841,12 +905,11 @@ impl Chrome {
         self.rotate_rows(self.candidate_top as i64 - old_top as i64, shown);
         self.set_rows(shown);
         frame.shown = shown;
-        for index in 0..shown {
-            let row = self.rows[index];
-            let number = self.candidate_top + index;
-            // The annotation of a row shown, worked out now and kept by the editor while the
-            // prompt is open: the rows not shown cost nothing (decision 0058).
-            let (text, annotation) = match prompt.matched(number) {
+        // The annotation of a row shown, worked out now and kept by the editor while the
+        // prompt is open: the rows not shown cost nothing (decision 0058).
+        let top = self.candidate_top;
+        let mut cells: Vec<(String, String)> = (top..top + shown)
+            .map(|number| match prompt.matched(number) {
                 Some(candidate) => (
                     one_line(&candidate.text).into_owned(),
                     editor
@@ -855,9 +918,19 @@ impl Chrome {
                         .unwrap_or_default(),
                 ),
                 None => (String::new(), String::new()),
-            };
-            set_chrome_text(&mut self.tree, row.text.text, &text);
-            set_chrome_text(&mut self.tree, row.annotation.text, &annotation);
+            })
+            .collect();
+        let text = cells.iter().map(|c| cells_of(&c.0)).max().unwrap_or(0);
+        let note = cells.iter().map(|c| cells_of(&c.1)).max().unwrap_or(0);
+        self.prompt_cells = self.prompt_cells.max(text + note + edges);
+        let (text_room, note_room) = share_cells(text, note, room);
+        for (index, (text, annotation)) in cells.iter_mut().enumerate() {
+            let row = self.rows[index];
+            let number = top + index;
+            cut_to(text, text_room);
+            cut_to(annotation, note_room);
+            set_chrome_text(&mut self.tree, row.text.text, text);
+            set_chrome_text(&mut self.tree, row.annotation.text, annotation);
             let selected = prompt.selected() == Some(number);
             if selected {
                 frame.selected = Some(index);

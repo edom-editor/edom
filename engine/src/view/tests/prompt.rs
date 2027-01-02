@@ -747,6 +747,46 @@ fn a_prompt_over_the_windows_leaves_them_in_place() {
     assert!(view.chrome.float().is_none());
 }
 
+/// The box grows to hold its rows, and where the frame is too narrow both columns are cut
+/// with an ellipsis, neither pushed out of view.
+// spec: engine/faces-themes#R89
+#[test]
+fn a_prompts_box_grows_to_its_rows_and_cuts_what_does_not_fit() {
+    let mut view = View::new(1.0);
+    let mut editor = editor_with("one\n");
+    set(&mut editor, "prompt-placement", "center");
+    let (title, album) = ("t".repeat(90), format!("{}  3:45", "a".repeat(40)));
+    let songs = vec![
+        Candidate::annotated(title.clone(), album.clone()),
+        Candidate::annotated("夜に駆ける", "short"),
+    ];
+    let prompt = Prompt::call("Play: ", |_, _| Ok(AfterPrompt::Done)).candidates(songs);
+    editor.prompt(prompt).unwrap();
+    let cell_w = view.metrics().cell_w;
+    build(&mut view, &editor, (200.0 * cell_w) as u32, 600);
+    let wide = rects(&view).rows[0];
+    assert!(wide.width as f32 > 137.0 * cell_w, "{wide:?}");
+    assert_eq!(view.row_texts()[0].0, title);
+    assert_eq!(view.chrome.annotation_texts()[0], album);
+    // Fewer, shorter matches leave it as wide.
+    keys(&mut editor, "s h o r t");
+    build(&mut view, &editor, (200.0 * cell_w) as u32, 600);
+    assert_eq!(
+        view.chrome
+            .float()
+            .map(|f| view.chrome_rect(f).unwrap().width > wide.width - 9),
+        Some(true)
+    );
+    keys(&mut editor, "DEL DEL DEL DEL DEL");
+    build(&mut view, &editor, (100.0 * cell_w) as u32, 600);
+    let row = rects(&view).rows[0];
+    let (text, note) = (&view.row_texts()[0].0, &view.chrome.annotation_texts()[0]);
+    assert!(text.ends_with('…') && note.ends_with('…'), "{text} {note}");
+    let used = (text.chars().count() + note.chars().count() + 2) as f32 * cell_w;
+    assert!(used <= row.width as f32, "{used} {row:?}");
+    assert!(note.chars().count() >= 30, "{note}");
+}
+
 // spec: engine/faces-themes#R88, engine/faces-themes#R89
 #[test]
 fn the_workspaces_are_shown_over_the_windows_or_always_at_the_top() {
