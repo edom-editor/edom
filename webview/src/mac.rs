@@ -41,7 +41,8 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSAutoresizingMaskOptions,
     NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventMask,
     NSEventModifierFlags, NSEventType, NSImage, NSMenu, NSMenuItem, NSPasteboard,
-    NSPasteboardTypeString, NSResponder, NSView, NSWindow, NSWindowStyleMask,
+    NSPasteboardTypeFileURL, NSPasteboardTypeString, NSPasteboardWriting, NSResponder, NSView,
+    NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{
     MainThreadMarker, NSArray, NSData, NSDate, NSDictionary, NSError, NSHTTPCookie,
@@ -3545,6 +3546,43 @@ impl Clipboard {
             }
             pasteboard.setString_forType(&NSString::from_str(text), NSPasteboardTypeString);
             self.seen = pasteboard.changeCount();
+        }
+    }
+
+    /// Make the files and directories at `files` (absolute paths) the pasteboard's content,
+    /// an item with a file URL each, as the Finder's Copy does. Whether the pasteboard took
+    /// them.
+    pub fn write_files(&mut self, files: &[std::path::PathBuf]) -> bool {
+        let urls: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = files
+            .iter()
+            .filter_map(|path| path.to_str())
+            // SAFETY: A generated constructor with a live string.
+            .map(|path| unsafe { NSURL::fileURLWithPath(&NSString::from_str(path)) })
+            .map(ProtocolObject::from_retained)
+            .collect();
+        let pasteboard = self.pasteboard();
+        // SAFETY: Generated bindings on a live pasteboard; `writeObjects:` takes an array of
+        // objects that write themselves to a pasteboard, as NSURL does, and retains them.
+        unsafe {
+            pasteboard.clearContents();
+            let taken = pasteboard.writeObjects(&NSArray::from_vec(urls));
+            self.seen = pasteboard.changeCount();
+            taken
+        }
+    }
+
+    /// The paths of the files the pasteboard's items name, for tests.
+    pub fn files(&self) -> Vec<std::path::PathBuf> {
+        // SAFETY: Generated bindings on a live pasteboard and its items.
+        unsafe {
+            let items = self.pasteboard().pasteboardItems();
+            items
+                .iter()
+                .flat_map(|items| items.iter())
+                .filter_map(|item| item.stringForType(NSPasteboardTypeFileURL))
+                .filter_map(|url| NSURL::URLWithString(&url)?.path())
+                .map(|path| path.to_string().into())
+                .collect()
         }
     }
 
@@ -10273,6 +10311,35 @@ mod tests {
             .iter()
             .any(|kind| kind.starts_with("org.nspasteboard.")));
         ours.release();
+    }
+
+    /// Files are on the pasteboard as files, an item each, which another application reads
+    /// back; edom's own write is no change for it.
+    // spec: input/emacs-editing#R98
+    #[test]
+    fn files_are_written_as_file_urls() {
+        let name = format!("local.edom.test.files.{}", std::process::id());
+        let mut ours = Clipboard::named(&name);
+        let other = Clipboard::named(&name);
+        ours.write("text before", false);
+        let dir = std::env::temp_dir().join(format!("edom-clip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let files = vec![dir.join("a b#\u{e9}.txt"), dir.join("c.pdf")];
+        for file in &files {
+            std::fs::write(file, "x").unwrap();
+        }
+        assert!(ours.write_files(&files));
+        // The URL may spell a name decomposed (NFD): the same files, as the disk names them.
+        let on_disk = |paths: &[std::path::PathBuf]| -> Vec<std::path::PathBuf> {
+            paths.iter().map(|p| p.canonicalize().unwrap()).collect()
+        };
+        assert_eq!(on_disk(&other.files()), on_disk(&files));
+        assert!(other.types().iter().any(|kind| kind == "public.file-url"));
+        assert_eq!(ours.changed(), None, "our own write is no change");
+        ours.write("text after", false);
+        assert!(other.files().is_empty());
+        ours.release();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A pasteboard emptied by another application (a password manager's clear) is told as

@@ -1,6 +1,7 @@
 //! Commands on the file the current buffer visits, as Doom Emacs has them: `move-this-file`,
 //! `copy-this-file` and `delete-this-file` (bound by an init file, not by edom). See
-//! docs/design/decisions/files.md, FILES-0015.
+//! docs/design/decisions/files.md, FILES-0015. And `copy-file-to-clipboard`, the Finder's
+//! Copy (FILES-0026).
 
 use std::path::{Path, PathBuf};
 
@@ -282,6 +283,32 @@ pub(crate) fn install(ed: &mut Editor) {
                 Some(answer) => ed.transfer_this_file(inv.buffer, answer, Transfer::Copy),
                 None => ed.prompt_for_path("Copy file to: ", inv.buffer, "copy-this-file"),
             }
+        }),
+    );
+    ed.define_command(
+        Command::new(
+            "copy-file-to-clipboard",
+            Effect::Local,
+            "Put the buffer's file on the system clipboard as a file, as the Finder's Copy does: \
+             paste it in the Finder, a mail or a chat. In a PDF or image buffer, the file shown; \
+             in dired, the marked files or the one at point. The file on disk is what is pasted, \
+             not unsaved changes in the buffer. copy-whole-buffer-to-clipboard copies the text.",
+            here!(),
+        )
+        .run(|ed, inv| {
+            let path = match ed.pdf_file(inv.buffer) {
+                Some(path) => path.to_owned(),
+                None => ed
+                    .buffer_file(inv.buffer)
+                    .ok_or_else(not_visiting)?
+                    .to_owned(),
+            };
+            ed.copy_files_to_clipboard(&[path])?;
+            if ed.buffer_modified(inv.buffer) {
+                let said = ed.message().unwrap_or_default().to_owned();
+                ed.set_message(format!("{said} (without the buffer's unsaved changes)"));
+            }
+            Ok(())
         }),
     );
     ed.define_command(

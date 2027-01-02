@@ -31,6 +31,10 @@ impl Clipboard {
     }
 
     pub fn write(&mut self, _text: &str, _concealed: bool) {}
+
+    pub fn write_files(&mut self, _files: &[std::path::PathBuf]) -> bool {
+        false
+    }
 }
 
 /// Text another application put on the clipboard; never, here.

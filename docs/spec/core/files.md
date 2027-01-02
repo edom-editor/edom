@@ -63,6 +63,7 @@ go through Racket's security guard, not the core (decision SEC-0070).
 | `save-buffers-kill-terminal` | external | `C-x C-c`, `SPC q q` | Quit, asking first what would be lost (R28). |
 | `restart-edom`, `save-buffers-restart-edom` | external | none | Restart, asking as the quit does / after saving every modified file buffer. |
 | `copy-buffer-file-path` | local | `SPC f y` | Put the file's path (or the buffer's directory) on the kill ring. |
+| `copy-file-to-clipboard` | local | `SPC f Y` | Put the buffer's file on the system clipboard as a file (`spec/input/emacs-editing.md` R98). |
 | `move-this-file`, `copy-this-file`, `delete-this-file` | external | `SPC f R`, `SPC f C`, `SPC f D` | R29–R31. |
 | `auto-revert-mode` | (mode) | none | Buffer-local mode, lighter ` ARev`. |
 | `global-auto-revert-mode` | (mode) | none | Global mode, on by default. |

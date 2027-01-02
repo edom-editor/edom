@@ -1284,13 +1284,21 @@ impl App<'_> {
         }
     }
 
-    /// The newest kill, when it is new, becomes the clipboard's text.
+    /// The newest kill, when it is new, becomes the clipboard's text; files copied as files
+    /// become its content.
     fn push_clipboard(&mut self) {
         let Some(clipboard) = self.clipboard.as_mut() else {
             return;
         };
         if let Some(write) = self.engine.editor_mut().clipboard_write() {
             clipboard.write(&write.text, write.concealed);
+        }
+        if let Some(files) = self.engine.editor_mut().clipboard_files_write() {
+            if !clipboard.write_files(&files) {
+                self.engine
+                    .editor_mut()
+                    .set_message("macOS did not take the files for the clipboard");
+            }
         }
     }
 

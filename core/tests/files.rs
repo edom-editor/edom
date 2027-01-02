@@ -1271,6 +1271,7 @@ fn the_leader_keys_open_kill_revert_and_go_back() {
         ("SPC b r", "revert-buffer"),
         ("SPC b l", "evil-switch-to-windows-last-buffer"),
         ("SPC f y", "copy-buffer-file-path"),
+        ("SPC f Y", "copy-file-to-clipboard"),
     ] {
         let d = ed.describe_key(&key.parse().unwrap()).expect(key);
         assert_eq!(

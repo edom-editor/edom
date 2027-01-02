@@ -474,6 +474,19 @@ used.
   (spec/input/evil.md#R117), never from the pasteboard itself; evil's unnamed register is
   still the kill ring's newest entry (spec/input/evil.md#R110).
 
+### Files on the pasteboard (2027-01-01)
+
+- **R98.** `copy_files_to_clipboard(paths)` MUST put the files and directories named on the
+  system pasteboard as files, an item with a file URL each, and leave the kill ring as it
+  is; `+` and `*` then hold no text. It MUST copy nothing and fail when `paths` is empty
+  (`bad-input`), when one does not exist, is not absolute or is on another machine
+  (`file-error`), and for a principal other than the owner (spec/security/principals.md
+  R33). `copy-file-to-clipboard` gives it the buffer's file, or the PDF or image the buffer
+  shows, fails with `no-file` in a buffer with neither (a downloaded PDF among them, whose
+  file goes with its buffer), and says when unsaved changes are not in what was copied. The
+  front end takes the files from `clipboard_files_write`, once, and writes them after
+  `clipboard_write`'s text.
+
 ## 5. State and persistence
 
 In memory per buffer: the mark (a mark id of the buffer's text, which follows edits), the
@@ -619,6 +632,7 @@ Untested (3): R94, R95, R96 (a cross-reference; R90's test is listed above).
 | Rule | Test |
 |---|---|
 | R97 | Untested. |
+| R98 | `core/tests/this_file.rs::the_file_itself_is_copied_to_the_clipboard`, `core/tests/principals.rs::a_guarded_principal_copies_no_file_to_the_pasteboard`, `webview/src/mac.rs::files_are_written_as_file_urls`; the PDF and image case untested |
 
 ### Regressions
 

@@ -18,11 +18,13 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
+use std::path::{Path, PathBuf};
 
 use edom_protocol::{Effect, TxnSource, Value, WireError};
 
 use crate::command::Command;
 use crate::editor::{Editor, GLOBAL_LAYER};
+use crate::files::FILE_ERROR;
 use crate::here;
 use crate::minibuffer::{AfterPrompt, Candidate, Prompt, BAD_INPUT};
 use crate::web_profile::PRIVATE_PROFILE;
@@ -99,6 +101,9 @@ pub(crate) struct Kills {
     /// evil's `.` compares it before and after a key so that it keeps no copy of one
     /// (spec/input/evil.md#R139).
     secret_puts: u64,
+    /// Files copied as files and not yet handed to the front end
+    /// ([`Editor::copy_files_to_clipboard`]).
+    files: Option<Vec<PathBuf>>,
     hasher: RandomState,
 }
 
@@ -112,6 +117,7 @@ impl Default for Kills {
             remote: None,
             pasteboard: None,
             secret_puts: 0,
+            files: None,
             hasher: RandomState::new(),
         }
     }
@@ -475,6 +481,49 @@ impl Editor {
                 Some(ClipboardWrite { concealed, text })
             }
         }
+    }
+
+    /// Put the files and directories at `paths` on the system clipboard as files, as the
+    /// Finder's Copy does: pasted in the Finder they are copied, in a mail or a chat
+    /// attached. The kill ring keeps what it has. Refused, with nothing copied, when one is
+    /// not there or is on another machine, and for a principal other than the owner
+    /// (spec/input/emacs-editing.md#R98).
+    pub fn copy_files_to_clipboard(&mut self, paths: &[PathBuf]) -> Result<(), WireError> {
+        self.decide_now(crate::principal::RequestKind::KillToPasteboard)?;
+        if paths.is_empty() {
+            return Err(WireError::new(BAD_INPUT, "No file to copy"));
+        }
+        for path in paths {
+            let shown = self.abbreviate_path(path);
+            let why = if crate::remote::path_looks_remote(path) {
+                "is on another machine: only files on this one can be copied to the clipboard"
+            } else if !path.is_absolute() || path.to_str().is_none() {
+                "cannot be named on the clipboard"
+            } else if self.broker.files().metadata(path).is_err() {
+                "does not exist"
+            } else {
+                continue;
+            };
+            return Err(WireError::new(FILE_ERROR, format!("{shown} {why}")));
+        }
+        self.kills.files = Some(paths.to_vec());
+        // The pasteboard holds no text now: `+` and `*` have none to put.
+        self.kills.pasteboard = None;
+        let message = match paths {
+            [path] => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                format!("Copied to clipboard: {}", Path::new(name).display())
+            }
+            _ => format!("Copied {} files to clipboard", paths.len()),
+        };
+        self.set_message(message);
+        Ok(())
+    }
+
+    /// The files to put on the system clipboard now, told once. The front end writes them
+    /// after [`Editor::clipboard_write`]'s text.
+    pub fn clipboard_files_write(&mut self) -> Option<Vec<PathBuf>> {
+        self.kills.files.take()
     }
 
     /// Whether the kill ring's newest entry came from the pasteboard: text another

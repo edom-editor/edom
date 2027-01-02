@@ -642,6 +642,25 @@ fn a_guarded_principals_kills_stay_off_the_pasteboard_and_join_no_one_elses() {
     }
 }
 
+// spec: input/emacs-editing#R98, security/principals#R33
+#[test]
+fn a_guarded_principal_copies_no_file_to_the_pasteboard() {
+    for who in [Who::PackageCommand, Who::PackageTimer, Who::RemoteEval] {
+        let dir = std::env::temp_dir().join(format!("edom-clip-who-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "x").unwrap();
+        let (mut ed, _) = editor();
+        let _ = ed.open_file(&file);
+        assert!(
+            run(&mut ed, who, "copy-file-to-clipboard", vec![]).is_err(),
+            "{who:?}"
+        );
+        assert_eq!(ed.clipboard_files_write(), None, "{who:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
 // spec: input/emacs-editing#R90
 // spec: input/minibuffer#R86
 #[test]

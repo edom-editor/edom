@@ -278,6 +278,7 @@ follow. `SPC w |` sets the window's width, as `C-w |` does.
 | `SPC b m` | `leader` | `bookmark-set` | Bookmark what this buffer shows (bookmark.el's bookmark-set): a page by its URL, kept whole, and its title; a file by its path and the line of point. |
 | `SPC b r` | `leader` | `revert-buffer` | Replace the buffer's text with its file's, without asking. |
 | `SPC f S` | `leader` | `write-file` | Read a file name in the minibuffer, save the buffer there and make it visit that file. |
+| `SPC f Y` | `leader` | `copy-file-to-clipboard` | Put the buffer's file on the system clipboard as a file, as the Finder's Copy does: paste it in the Finder, a mail or a chat. In a PDF or image buffer, the file shown; in dired, the marked files or the one at point. |
 | `SPC f r` | `leader` | `recent-files` | Read one of the files opened lately in the minibuffer, most recent first, and open it. |
 | `SPC f s` | `leader` | `save-buffer` | Save the buffer to its file if it has unsaved changes. |
 | `SPC f y` | `leader` | `copy-buffer-file-path` | Put the absolute path of the buffer's file on the kill ring, or the buffer's directory if it visits no file. |

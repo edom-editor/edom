@@ -696,3 +696,18 @@ the changed part keeps its line and column, not its offset.*
 - **Tested:** `core/src/saving.rs::tests::a_save_that_does_not_finish_holds_up_neither_a_wait_nor_other_files`,
   `core/src/fs.rs::tests::a_save_keeps_hard_links_and_extended_attributes`,
   `core/src/fs.rs::tests::the_copy_without_links_never_replaces_what_is_at_the_name`.
+
+## FILES-0026 A file is copied to the clipboard as a file: `copy-file-to-clipboard`
+
+- **Date:** 2027-01-01
+- **Context:** the owner wants the Finder's Copy: the file itself on the clipboard, to paste
+  in the Finder, a mail or a chat. edom copied only text (a buffer's, or a path).
+- **Decision:** `copy-file-to-clipboard` (`SPC f Y`, beside `SPC f y` for the path) writes the
+  file's URL to the pasteboard (`NSURL` through `writeObjects:`). In dired the same keys copy
+  the marked files: dired remaps the command to `dired-copy-files-to-clipboard`, so there is
+  one key to know. Packages reach it through `Ed::copy_files_to_clipboard`. The kill ring is
+  not touched, so `p` still puts the last kill. Only the owner's commands may
+  (spec/input/emacs-editing.md#R98).
+- **Alternatives:** the file's name as text beside it, as the Finder adds (an application that
+  takes both may paste the name); putting the path on the kill ring too (`SPC f y` does).
+  Pasting files copied in the Finder into dired is not done.

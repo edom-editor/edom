@@ -484,3 +484,41 @@ fn a_save_in_flight_lands_before_a_move_or_a_delete() {
     assert!(fs.file("/home/me/proj/docs/notes.txt").is_none());
     assert!(ed.buffer(notes).is_none());
 }
+
+// spec: input/emacs-editing#R98
+#[test]
+fn the_file_itself_is_copied_to_the_clipboard() {
+    let (mut ed, _) = editor();
+    ed.set_evil(true);
+    // A buffer that visits no file has none to copy.
+    let outcome = keys(&mut ed, "SPC f Y");
+    assert_eq!(failure(&outcome).0, NO_FILE);
+    assert_eq!(ed.clipboard_files_write(), None);
+
+    let notes = PathBuf::from("/home/me/proj/notes.txt");
+    ed.open_file(&notes).unwrap();
+    let kills = ed.kill_ring().to_vec();
+    assert_eq!(keys(&mut ed, "SPC f Y"), ran("copy-file-to-clipboard"));
+    assert_eq!(ed.message(), Some("Copied to clipboard: notes.txt"));
+    assert_eq!(ed.clipboard_files_write(), Some(vec![notes.clone()]));
+    assert_eq!(ed.clipboard_files_write(), None, "told once");
+    assert_eq!(ed.kill_ring(), kills, "the kill ring is as it was");
+
+    keys(&mut ed, "x");
+    keys(&mut ed, "SPC f Y");
+    assert_eq!(
+        ed.message(),
+        Some("Copied to clipboard: notes.txt (without the buffer's unsaved changes)")
+    );
+    ed.clipboard_files_write();
+
+    // All or nothing: a missing file, one on a host, or none.
+    for (paths, kind) in [
+        (vec![notes.clone(), "/home/me/gone".into()], FILE_ERROR),
+        (vec!["/ssh:me@devbox:/home/me/x".into()], FILE_ERROR),
+        (vec![], "bad-input"),
+    ] {
+        assert_eq!(ed.copy_files_to_clipboard(&paths).unwrap_err().kind, kind);
+        assert_eq!(ed.clipboard_files_write(), None);
+    }
+}

@@ -2313,6 +2313,7 @@ pub(crate) fn bind_leader(ed: &mut Editor) {
         ("SPC f s", "save-buffer"),
         ("SPC f S", "write-file"),
         ("SPC f y", "copy-buffer-file-path"),
+        ("SPC f Y", "copy-file-to-clipboard"),
         ("SPC q q", "save-buffers-kill-terminal"),
     ] {
         ed.bind_key_str(EVIL_LEADER_LAYER, key, command)

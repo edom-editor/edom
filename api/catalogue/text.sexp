@@ -398,6 +398,14 @@
   (rust (forward "kill_new")
         (signature "(&mut self, text: String)")))
 
+(operation copy-files-to-clipboard
+  (doc "Put the files and directories at `paths` (absolute, on this machine) on the system"
+       "clipboard as files, as the Finder's Copy does, and say so. The kill ring is not"
+       "changed. Refused when one does not exist, and for any principal but the owner.")
+  (effect local) (decide none) (answer sync) (wire none)
+  (rust (forward "copy_files_to_clipboard")
+        (signature "(&mut self, paths: &[PathBuf]) -> Result<(), WireError>")))
+
 (operation selection
   (doc "The visual selection in the current buffer, if that buffer is in visual state.")
   (effect pure) (decide none) (answer sync) (wire none)

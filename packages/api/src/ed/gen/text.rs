@@ -196,6 +196,13 @@ impl Ed<'_> {
         self.core_mut().kill_new(text)
     }
 
+    /// Put the files and directories at `paths` (absolute, on this machine) on the system
+    /// clipboard as files, as the Finder's Copy does, and say so. The kill ring is not
+    /// changed. Refused when one does not exist, and for any principal but the owner.
+    pub fn copy_files_to_clipboard(&mut self, paths: &[PathBuf]) -> Result<(), WireError> {
+        self.core_mut().copy_files_to_clipboard(paths)
+    }
+
     /// The visual selection in the current buffer, if that buffer is in visual state.
     pub fn selection(&self) -> Option<Selection> {
         self.core().selection()

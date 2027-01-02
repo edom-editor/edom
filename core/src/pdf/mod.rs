@@ -465,13 +465,18 @@ impl Editor {
         })
     }
 
-    /// The directory of the owner's PDF or image `buffer` shows. A download has none: its
-    /// file is in a private temporary directory.
-    pub(crate) fn pdf_directory(&self, buffer: BufferId) -> Option<PathBuf> {
+    /// The owner's PDF or image `buffer` shows. A download has none: its file is private,
+    /// temporary and removed with the buffer.
+    pub(crate) fn pdf_file(&self, buffer: BufferId) -> Option<&Path> {
         match &self.pdf.docs.get(&buffer)?.source {
-            PdfSource::File(path) => path.parent().map(Path::to_owned),
+            PdfSource::File(path) => Some(path),
             PdfSource::Download { .. } => None,
         }
+    }
+
+    /// The directory of [`Editor::pdf_file`].
+    pub(crate) fn pdf_directory(&self, buffer: BufferId) -> Option<PathBuf> {
+        self.pdf_file(buffer)?.parent().map(Path::to_owned)
     }
 
     /// Whether a PDF buffer shows the file at `path`.
