@@ -1,4 +1,4 @@
-# Agda: Unicode typed with the input method (\bN, \to), C-c C-l loads and lists the goals, C-c C-c splits on m, C-c C-SPC gives each hole, and the reload leaves no goals.
+# Agda: Unicode typed with the input method, the goals of the file, a case split on m, and the holes filled.
 size {width} {height}
 sleep 4000
 command find-file {home}/agda-demo/Demo.agda
@@ -9,7 +9,29 @@ key RET
 sleep 800
 film {frames} {fps}
 sleep 800
+pace 80 150
 pace 70 130
+key C-c C-l
+sleep 2500
+key C-c C-f
+sleep 400
+key i
+type m
+key ESC
+key C-c C-c
+sleep 2200
+key C-c C-f
+key i
+type suc (m + n)
+key ESC
+key C-c C-SPC
+sleep 1300
+key C-c C-f
+key i
+type n
+key ESC
+key C-c C-SPC
+sleep 1300
 key G o
 key RET
 type double : \bN \to \bN
@@ -18,28 +40,6 @@ type double n = n + n
 key ESC
 sleep 600
 key C-c C-l
-sleep 3500
-key g g
-key C-c C-f
-sleep 600
-key i
-type m
-key ESC
-key C-c C-c
 sleep 3000
-key C-c C-f
-key i
-type suc (m + n)
-key ESC
-key C-c C-SPC
-sleep 1500
-key C-c C-f
-key i
-type n
-key ESC
-key C-c C-SPC
-sleep 1500
-key C-c C-l
-sleep 3500
 film stop
 quit

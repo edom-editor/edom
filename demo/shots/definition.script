@@ -1,0 +1,36 @@
+# Definitions through the language server: g d goes to one in another file, K shows its documentation, M-, goes back and M-? lists the references.
+#! setup: limiter.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 800
+key RET
+sleep 1500
+key ESC
+sleep 300
+command find-file {home}/limiter/tests/limit.rs
+sleep 1000
+key 5 G w w w w w w
+sleep 20000
+print message
+film {frames} {fps}
+sleep 800
+pace 80 150
+key g d
+sleep 1800
+key K
+sleep 2500
+key M-,
+sleep 1200
+key M-?
+sleep 2000
+key C-n
+sleep 700
+key C-n
+sleep 1500
+key C-g
+sleep 1000
+film stop
+quit

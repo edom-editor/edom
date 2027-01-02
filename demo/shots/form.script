@@ -1,4 +1,4 @@
-# Terminal to web form: lines of a command's output selected with evil's V in the terminal, yanked, and pasted into a page's text field through C-g's edit buffer.
+# Terminal to web form: lines of a command's output selected with evil's V in the terminal, yanked, and pasted into a page's text field through the edit buffer C-g opens.
 size {width} {height}
 sleep 4000
 command browse-url {pages}/feedback.html
@@ -10,29 +10,29 @@ key SPC t v
 sleep 2500
 film {frames} {fps}
 sleep 800
-pace 60 110
+pace 80 150
+pace 40 80
 type ls -1 docs/guide | head -4
 key RET
 sleep 1200
 key ESC
-sleep 500
-pace 150 250
+sleep 400
+pace 130 220
 key g g j
 sleep 300
 key V j j j
-sleep 900
+sleep 700
 key y
-sleep 800
-key M-h
-sleep 800
+sleep 600
+key C-w h
+sleep 600
 key g i
 wait 5000 state insert
 sleep 500
 key C-g
 wait 10000 title *edit
-sleep 1000
-key G
-key p
+sleep 900
+key G p
 sleep 1500
 key C-c C-c
 wait 10000 message Wrote the field back

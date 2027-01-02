@@ -1,0 +1,28 @@
+# jj: the log's graph, a change opened, and its description edited.
+#! setup: limiter-jj.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 800
+key RET
+sleep 1500
+key ESC
+sleep 300
+command majutsu-log
+sleep 2500
+film {frames} {fps}
+sleep 800
+pace 80 150
+pace 120 200
+key j
+sleep 800
+key j
+sleep 800
+key RET
+sleep 3000
+key q
+sleep 1500
+film stop
+quit

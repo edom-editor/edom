@@ -1,0 +1,10 @@
+# Invented notes, for demo/shots/notes.script.
+[project]
+entries = ["entries"]
+id-prefix = "demo"
+home = "home"
+default-visibility = "public"
+
+[profiles.public]
+visibilities = ["public"]
+output = "output/public"

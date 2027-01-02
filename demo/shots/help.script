@@ -1,34 +1,41 @@
 # One help everywhere: C-h k on a key of a web page (f), of a terminal (g o) and of magit (s), each with its command, effect class and source.
 size {width} {height}
 sleep 4000
+command find-file {project}/Cargo.toml
+sleep 1000
 command trust-directory
 sleep 800
 key RET
-sleep 800
+sleep 1000
+key ESC
+sleep 300
 command browse-url https://{page}
 wait 20000 loaded
 command web-zoom-in
 sleep 1500
+key ESC
+sleep 300
 film {frames} {fps}
 sleep 800
+pace 80 150
 pace 100 170
 key C-h k
-sleep 500
+sleep 400
 key f
 sleep 3000
 key SPC t t
-sleep 1500
+sleep 1300
 key ESC
 sleep 400
 key C-h k
-sleep 500
+sleep 400
 key g o
 sleep 3000
 key SPC g g
-sleep 2000
+sleep 1800
 key C-h k
-sleep 500
+sleep 400
 key s
-sleep 3000
+sleep 3500
 film stop
 quit

@@ -1,0 +1,42 @@
+# Editing with evil: a word changed, the change repeated with . on the next match, and the undo tree.
+#! setup: limiter.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 800
+key RET
+sleep 1500
+key ESC
+sleep 300
+film {frames} {fps}
+sleep 800
+pace 80 150
+type /used
+key RET
+sleep 500
+type ciw
+type calls
+key ESC
+sleep 700
+key n
+sleep 400
+key .
+sleep 600
+key n
+sleep 400
+key .
+sleep 1000
+key C-x u
+sleep 1500
+key k
+sleep 600
+key k
+sleep 600
+key k
+sleep 1200
+key q
+sleep 1500
+film stop
+quit

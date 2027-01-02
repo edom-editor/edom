@@ -1,0 +1,34 @@
+# Notes with helianthus: an entry found by its title, a link followed, the page rendered, and the entries that link to it.
+size {width} {height}
+sleep 4000
+command find-file {home}/notes/entries/home.hel
+sleep 2000
+command trust-directory
+sleep 800
+key RET
+sleep 5000
+print message
+print prompt
+film {frames} {fps}
+sleep 800
+pace 80 150
+pace 100 170
+key C-c C-f
+sleep 1200
+type union
+sleep 900
+key RET
+sleep 1500
+type /@path
+key RET
+sleep 300
+key g d
+sleep 1800
+key C-c C-p
+sleep 3000
+key q
+sleep 500
+key C-c C-b
+sleep 3000
+film stop
+quit

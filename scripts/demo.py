@@ -6,12 +6,15 @@ GIF (decision 0204). `just demo` builds the app and runs this.
     python3 scripts/demo.py --binary target/release/edom \\
         --watch target/release/examples/invisible [--shots 1,3] [--out DIR] ...
 
+With `--app edom.app` in place of `--binary` it films an application bundle that is built
+already, with the bundle's own Lisp, and builds nothing.
+
 Nothing of the owner's is shown or touched (spec/shell/film.md#R10): each shot runs with
-HOME set to a new demo home holding a copy of three files of the owner's configuration
-(keys.rkt, ui.rkt, commands.rkt; never private.rkt, web.rkt or packages.rkt), a clone of
-edom's public history as the project, and a `--script` run's isolation: no session,
-history, trust file, grants, packages, cookie jar, Keychain key or instance lock. Each shot
-is watched to stay invisible (R11).
+HOME set to a new demo home holding the demo's own configuration (demo/config/demo.rkt), a
+clone of edom's public history as the project, and a `--script` run's isolation: no
+session, history, trust file, grants, packages, cookie jar, Keychain key or instance lock.
+`--config DIR` also copies three files of a configuration (keys.rkt, ui.rkt, commands.rkt;
+never private.rkt, web.rkt or packages.rkt). Each shot is watched to stay invisible (R11).
 
 Needs ffmpeg: on PATH, or else `nix run nixpkgs#ffmpeg --` is used. Standard library only.
 """
@@ -19,10 +22,10 @@ Needs ffmpeg: on PATH, or else `nix run nixpkgs#ffmpeg --` is used. Standard lib
 import argparse
 import math
 import os
+import random
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,8 +70,7 @@ def copy_config(config, edom_dir, demo_config):
     with open(os.path.join(edom_dir, "init.rkt"), "w") as out:
         out.write(
             "#lang control\n"
-            ";;; The demo's init file (scripts/demo.py): the owner's keys and looks, then\n"
-            ";;; demo.rkt.\n"
+            ";;; The demo's init file (scripts/demo.py).\n"
             f"(require {requires})\n"
         )
     return copied
@@ -77,8 +79,10 @@ def copy_config(config, edom_dir, demo_config):
 def directives(path):
     """A shot's `#! WORD: VALUE` lines: what it needs beyond the common home. `path` (a
     directory put first on the shot's PATH), `flags` (more arguments), `init` (a form added
-    to the demo's init file), `clone` (URL and name: a repository cloned into the home)."""
-    found = {"path": [], "flags": [], "init": [], "clone": []}
+    to the demo's init file), `clone` (URL and name: a repository cloned into the home),
+    `setup` (a script of demo/setup/ run in the home before the app starts), `needs` (a
+    program that must be on PATH)."""
+    found = {"path": [], "flags": [], "init": [], "clone": [], "setup": [], "needs": []}
     with open(path) as text:
         for line in text:
             if line.startswith("#!") and ":" in line:
@@ -88,16 +92,49 @@ def directives(path):
     return found
 
 
-def make_home(parent, config, source, extra=None):
+def new_directory(parent, owner=os.path.expanduser("~")):
+    """A new directory below `parent`, by its real path (/tmp is /private/tmp): edom shortens
+    the paths below HOME to ~ only when they are spelt as HOME is. Its path is as long as
+    the owner's home directory, when that leaves room for a name, so that it can take that
+    one's place in a program (`hide_home`)."""
+    parent = os.path.realpath(parent)
+    room = len(os.fsencode(owner)) - len(os.fsencode(parent)) - 1
+    size = room if room >= 4 else 8
+    name = ("edom" + "demo" * size)[:size]
+    for _ in range(100):
+        home = os.path.join(parent, name)
+        try:
+            os.mkdir(home, 0o700)
+            return home
+        except FileExistsError:
+            # Another demo's: some other name of that length.
+            name = "".join(random.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(size))
+    raise SystemExit(f"demo: no new directory could be made in {parent}")
+
+
+def hide_home(source, dest, home, owner=os.path.expanduser("~")):
+    """Copy the program `source` to `dest` with `home` in place of the owner's home
+    directory. A release build names the source files of its commands by their paths on the
+    machine that built it, and help shows them; they become the demo home's.
+    The two paths must be as long as each other, as nothing in the program may move."""
+    old, new = os.fsencode(owner), os.fsencode(home)
+    with open(source, "rb") as program:
+        content = program.read()
+    if old + b"/" in content:
+        if len(old) != len(new):
+            raise SystemExit(f"demo: {source} names {owner}, and {home} is not as long")
+        content = content.replace(old + b"/", new + b"/")
+    with open(dest, "wb") as out:
+        out.write(content)
+    shutil.copymode(source, dest)
+
+
+def make_home(parent, config, source, extra=None, lisp=ROOT):
     """A new demo home in a new directory below `parent`: the configuration, a shell prompt,
     git's identity and the project, a clone of edom's public history. Returns (home,
     project). Help and prompts show its paths, so it is not below the work directory, whose
     path may name the owner (a home folder, a user's temporary folder)."""
-    # Its real path (/tmp is /private/tmp): edom shortens the paths below HOME to ~ only
-    # when they are spelt as HOME is.
-    home = os.path.join(os.path.realpath(tempfile.mkdtemp(prefix="edom-demo-", dir=parent)),
-                        "home")
-    os.makedirs(home)
+    home = new_directory(parent)
     copy_config(config, os.path.join(home, ".edom"), os.path.join(ROOT, "demo", "config"))
     with open(os.path.join(home, ".zshrc"), "w") as out:
         # No user or host name in the prompt; no history kept.
@@ -114,8 +151,8 @@ def make_home(parent, config, source, extra=None):
     subprocess.run([*git, "remote", "remove", "origin"], check=True, env=env)
     subprocess.run([*git, "remote", "add", "origin", PUBLIC_URL], check=True, env=env)
     subprocess.run([*git, "branch", "-q", "-m", "main"], check=True, env=env)
-    copy_lisp(ROOT, os.path.join(home, LISP_HOME))
-    extra = extra or {"init": [], "clone": []}
+    copy_lisp(lisp, os.path.join(home, LISP_HOME))
+    extra = extra or {"init": [], "clone": [], "setup": []}
     for clone in extra["clone"]:
         url, name = clone.split()
         subprocess.run(["git", "clone", "-q", "--depth", "1", url, os.path.join(home, name)],
@@ -123,8 +160,11 @@ def make_home(parent, config, source, extra=None):
     if extra["init"]:
         with open(os.path.join(home, ".edom", "init.rkt"), "a") as out:
             out.write("".join(form + "\n" for form in extra["init"]))
-    # The demo's own files (an Agda module), copied into the home.
+    # The demo's own files (an Agda module, a paper), copied into the home.
     shutil.copytree(os.path.join(ROOT, "demo", "home"), home, dirs_exist_ok=True)
+    for script in extra["setup"]:
+        subprocess.run(["/bin/bash", os.path.join(ROOT, "demo", "setup", script)],
+                       check=True, cwd=home, env=env)
     # A change for the git shot to stage.
     with open(os.path.join(project, "CONTRIBUTING.md"), "a") as out:
         out.write("\nThe demo's change: films of edom are made with `just demo`.\n")
@@ -141,8 +181,31 @@ def clone_source(source):
     return [source]
 
 
+def unpack_app(app):
+    """The programs of an application bundle and its Resources, which have the Lisp."""
+    programs = os.path.join(app, "Contents", "MacOS")
+    if not os.path.isfile(os.path.join(programs, "edom-shell")):
+        raise SystemExit(f"demo: {app} is not an edom.app")
+    return programs, os.path.join(app, "Contents", "Resources")
+
+
+def copy_programs(programs, dest, home):
+    """Copy a bundle's programs to `dest`, outside any bundle: the copy is not the app macOS
+    knows by the bundle's name, and replacing the bundle does not disturb a film. Returns
+    the app's binary."""
+    shutil.rmtree(dest, ignore_errors=True)
+    os.makedirs(dest)
+    for name in sorted(os.listdir(programs)):
+        hide_home(os.path.join(programs, name), os.path.join(dest, name), home)
+        # The bundle's signature covers its Info.plist and the programs as they were, so
+        # macOS would kill them: they are signed again, for this machine alone.
+        subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-",
+                        os.path.join(dest, name)], check=True, capture_output=True)
+    return os.path.join(dest, "edom-shell")
+
+
 def copy_lisp(root, dest):
-    """Copy the checkout's compiled Lisp (tests and tools left out) and the fetched Elisp
+    """Copy the compiled Lisp below `root`, a checkout or a bundle's Resources (tests and tools left out) and the fetched Elisp
     libraries to `dest`, as scripts/bundle-lib.sh's copy_lisp does for the bundle."""
     if not os.path.exists(os.path.join(root, "lisp", "runtime", "compiled", "main_rkt.zo")):
         raise SystemExit("demo: compile the Lisp first: just build-lisp")
@@ -344,7 +407,7 @@ def gif_args(video, output, fps, width):
         "-vf",
         f"fps={fps},scale={width}:-1:flags=lanczos,split[a][b];"
         "[a]palettegen=max_colors=128:stats_mode=diff[p];"
-        "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
+        "[b][p]paletteuse=dither=none:diff_mode=rectangle",
         "-loop", "0", output,
     ]
 
@@ -357,9 +420,9 @@ MASK = (1 << 64) - 1
 
 # A key stays shown this long after the last one, and keys this far apart start afresh.
 KEY_SHOWN = 1.6
-KEY_GAP = 1.4
+KEY_GAP = 1.0
 # The most characters the box shows; older ones are dropped at the left.
-KEY_WIDTH = 34
+KEY_WIDTH = 30
 
 
 def key_steps(script):
@@ -472,9 +535,9 @@ def ass_escape(text):
 
 
 def write_ass(path, cues, width, height):
-    """The cues as an ASS subtitle file: a dark box in the bottom-right corner, above the
-    mode line and the echo area."""
-    size = round(height * 0.052)
+    """The cues as an ASS subtitle file: in the bottom-right corner, over the end of the echo
+    area, the one line of the window where a message seldom reaches and nothing else is."""
+    size = round(height * 0.045)
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}",
         "WrapStyle: 2", "",
@@ -482,9 +545,9 @@ def write_ass(path, cues, width, height):
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Keys,Menlo,{size},&H00FFFFFF,&H00FFFFFF,&H30202020,&H30202020,1,0,0,0,"
-        f"100,100,0,0,3,{round(size * 0.35)},0,3,20,{round(width * 0.02)},"
-        f"{round(height * 0.085)},1",
+        f"Style: Keys,JetBrains Mono,{size},&H00C08CFF,&H00C08CFF,&H001F1416,&H001F1416,1,0,0,0,"
+        f"100,100,0,0,3,{round(size * 0.08)},0,3,20,{round(width * 0.008)},"
+        f"{round(height * 0.005)},1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -498,11 +561,13 @@ def write_ass(path, cues, width, height):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--binary", required=True, help="the app's binary (a distribution's edom)")
+    app = parser.add_mutually_exclusive_group(required=True)
+    app.add_argument("--binary", help="the app's binary (a distribution's edom)")
+    app.add_argument("--app", help="a built application bundle, filmed with its own Lisp")
     parser.add_argument("--watch", required=True, help="the invisible watch (webview example)")
-    parser.add_argument("--config", default=os.path.expanduser("~/.edom"),
-                        help="the owner's configuration, of which keys.rkt, ui.rkt and "
-                             "commands.rkt are copied")
+    parser.add_argument("--config", default=None,
+                        help="a configuration (~/.edom) of which keys.rkt, ui.rkt and "
+                             "commands.rkt are copied too; the demo's own alone without it")
     parser.add_argument("--project-from", default=ROOT,
                         help="the repository to clone the project from (its `public` branch "
                              "when it has one; else the published edom)")
@@ -512,26 +577,30 @@ def main(argv=None):
     parser.add_argument("--work", default=None, help="the frames and the demo home")
     parser.add_argument("--home-in", default="/tmp",
                         help="where the demo home is made (its path shows in help)")
-    parser.add_argument("--page", default="en.wikipedia.org/wiki/Emacs",
-                        help="the page the browsing shot types (https is assumed)")
+    parser.add_argument("--page", default="doc.rust-lang.org/std/",
+                        help="the page the browsing and help shots show (https is assumed)")
     parser.add_argument("--fps", type=int, default=30)
     parser.add_argument("--width", type=int, default=1920, help="the MP4's width")
     parser.add_argument("--gif-width", type=int, default=1280)
-    parser.add_argument("--longest", type=float, default=20.0,
+    parser.add_argument("--longest", type=float, default=40.0,
                         help="seconds a GIF may last; a longer shot is cut into pieces")
-    parser.add_argument("--gif-limit", type=float, default=5.0,
+    parser.add_argument("--gif-limit", type=float, default=1.5,
                         help="MB a GIF may have; a larger one is made again smaller")
     parser.add_argument("--copy-to", default=None,
                         help="also copy the GIFs, the MP4s and index.md here")
     parser.add_argument("--gif-fps", type=int, default=10)
     parser.add_argument("--keep-frames", action="store_true")
     args = parser.parse_args(argv)
-    args.binary = os.path.abspath(args.binary)
     args.watch = os.path.abspath(args.watch)
     work = os.path.abspath(args.work or os.path.join(args.out, "work"))
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
     os.makedirs(work, exist_ok=True)
+    lisp, programs = ROOT, None
+    if args.app:
+        programs, lisp = unpack_app(os.path.abspath(args.app))
+        args.binary = os.path.join(programs, "edom-shell")
+    args.binary = os.path.abspath(args.binary)
     for program in (args.binary, args.watch):
         if not os.access(program, os.X_OK):
             raise SystemExit(f"demo: {program} is not there; `just demo` builds it")
@@ -542,12 +611,17 @@ def main(argv=None):
         # Each shot in a home of its own: what one shot did (a staged hunk, a commit) is
         # not the next one's start.
         extra = directives(path)
+        for program in extra["needs"]:
+            if not shutil.which(program):
+                raise SystemExit(f"demo: {os.path.basename(path)} needs {program} on PATH")
         home, project = make_home(args.home_in, args.config, os.path.abspath(args.project_from),
-                                  extra)
+                                  extra, lisp)
         try:
+            if programs:
+                args.binary = copy_programs(programs, os.path.join(work, "app"), home)
             name, manifest, keys = run_shot(path, args, home, project, work)
         finally:
-            shutil.rmtree(os.path.dirname(home), ignore_errors=True)
+            shutil.rmtree(home, ignore_errors=True)
         for entry in make_videos(ffmpeg, name, manifest, keys, args, out, work):
             what = description(path)
             number, count = entry["part"]

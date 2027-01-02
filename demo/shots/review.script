@@ -1,0 +1,36 @@
+# Review: an agent's change is read in the order it suggests, one stop is commented on in the code, and after the review is sent the code that changed comes back first, with the answer.
+#! setup: review.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 800
+key RET
+sleep 1000
+command review-start
+sleep 3000
+film {frames} {fps}
+sleep 2500
+pace 90 150
+key ] r
+sleep 2500
+key SPC v x
+sleep 800
+type The wall clock can go backwards. Use `Instant`.
+sleep 800
+key C-c C-c
+sleep 1800
+key SPC v s
+sleep 1500
+key RET
+wait 15000 message answered
+sleep 1000
+key C-w k
+sleep 300
+key C-w o
+sleep 1500
+key ] r
+sleep 4500
+film stop
+quit

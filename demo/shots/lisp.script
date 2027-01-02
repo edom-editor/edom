@@ -1,12 +1,13 @@
-# Lisp: define a command in *scratch*, bind it, evaluate it, use it, ask about its key.
+# Lisp: a command defined in *scratch*, bound to a key, used, and asked about.
 size {width} {height}
 sleep 4000
+key SPC x
+sleep 1000
 film {frames} {fps}
 sleep 800
+pace 80 150
 pace 25 55
-key SPC x
-sleep 600
-key G o
+key i
 type (define-command shout #:effect reversible
 key RET
 key SPC SPC

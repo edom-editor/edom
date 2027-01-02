@@ -1,0 +1,35 @@
+# Search, edit, write back: live ripgrep for a word, the matches exported to a buffer, renamed on every line with :%s, and written back to their files.
+#! setup: limiter.sh
+size {width} {height}
+sleep 4000
+command find-file {home}/limiter/src/lib.rs
+sleep 1000
+command trust-directory
+sleep 800
+key RET
+sleep 1500
+key ESC
+sleep 300
+film {frames} {fps}
+sleep 800
+pace 80 150
+key SPC s p
+sleep 500
+type allow
+sleep 1800
+key C-. E
+sleep 1800
+type :2,$s/allow/admit/g
+key RET
+sleep 1500
+key C-c C-c
+sleep 1500
+print prompt
+print message
+key SPC b b
+sleep 1000
+type lib.rs
+key RET
+sleep 2500
+film stop
+quit

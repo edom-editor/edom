@@ -1,0 +1,14 @@
+#helia.meta(
+  title: [Union-find],
+  tags: ("data-structures",),
+)
+
+A forest in which each set is a tree, and the root of the tree names the set.
+Two elements are in the same set when their roots are equal.
+
+- *find* follows parents to the root, and shortens the way: @path-compression.
+- *union* hangs the lower tree under the higher one.
+
+A sequence of $m$ operations on $n$ elements takes time
+$ O(m dot alpha(n)) , $
+where $alpha$ is the inverse of Ackermann's function.

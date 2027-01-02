@@ -1,0 +1,24 @@
+# Browsing: link hints, a link followed, the next headings, and what a key of the page does.
+size {width} {height}
+sleep 4000
+command browse-url https://{page}
+wait 20000 loaded
+command web-zoom-in
+sleep 1500
+key ESC
+sleep 300
+film {frames} {fps}
+sleep 800
+pace 80 150
+key f
+sleep 1500
+key ESC
+sleep 500
+key ] ]
+sleep 900
+key ] ]
+sleep 900
+key C-h k ] ]
+sleep 3500
+film stop
+quit

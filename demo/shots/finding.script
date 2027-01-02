@@ -1,0 +1,23 @@
+# Finding: a file of the project by parts of its name, then the definitions of the buffer, both with a preview.
+#! setup: limiter.sh
+size {width} {height}
+sleep 4000
+film {frames} {fps}
+sleep 800
+pace 80 150
+key SPC SPC
+sleep 900
+type keymap rs
+sleep 1500
+key C-n
+sleep 700
+key RET
+sleep 1200
+key SPC s i
+sleep 1000
+type fn lookup
+sleep 1200
+key RET
+sleep 2500
+film stop
+quit

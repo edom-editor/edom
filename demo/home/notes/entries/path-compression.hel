@@ -1,0 +1,9 @@
+#helia.meta(
+  title: [Path compression],
+  tags: ("data-structures",),
+)
+
+After *find* has reached the root $r$ from $x$, every node on the way gets $r$ as its
+parent:
+$ p(x) := r . $
+The next *find* from any of them takes one step. Used in @union-find.

@@ -1,5 +1,4 @@
-# A package under its grants: edom-latex, fetched from a local clone, asks to be trusted with what it may do (run latexmk), is trusted, and C-h k names it on its key.
-#! path: /nix/store/p90cn18sfihgnvbl1v42p2bwpqd9wbd5-texlive-2025-r78234-final-env/bin
+# A package under its grants: edom-latex asks to be trusted with what it may do (run latexmk), is trusted, and C-h k names it on its key.
 #! flags: --package-dir {home}/.edom-store
 #! clone: https://github.com/edom-editor/edom-latex edom-latex
 #! init: (use-package edom-latex #:source "~/edom-latex")
@@ -13,7 +12,7 @@ key RET
 sleep 1500
 key SPC .
 sleep 500
-type paper/paper.tex
+type ../paper/paper.tex
 key RET
 sleep 1500
 key C-h k C-c C-c
