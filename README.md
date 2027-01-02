@@ -7,7 +7,7 @@ decided to instead experiment with replacing it altogether.
 This project is an experiment looking into how effective current LLMs
 can be for willing my ideal software into existence.
 
-edom (short for "editor DOM") is a software enviroment heavily
+edom (short for "editor DOM") is a software environment heavily
 inspired by emacs but instead written in Rust. 𐤀𐤃𐤌 is edom in Phoenician letters.
 It's essentially a clone of emacs with a WebKit browser hacked in. For me, this is ideal,
 as I can now hop between both systems while using the same keybinds.
